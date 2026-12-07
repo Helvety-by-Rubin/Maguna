@@ -1,0 +1,84 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - name: Build
+        run: npm run tauri -- build --bundles nsis
+      - name: Portable ZIP
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Recurse -Filter "maguna.exe" | Where-Object { $_.FullName -match "release" -and $_.FullName -notmatch "bundle" } | Select-Object -First 1
+          if (-not $exe) { throw "Release exe not found" }
+          $out = "portable-staging"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item $exe.FullName "$out/maguna.exe"
+          Copy-Item LICENSE "$out/LICENSE"
+          Copy-Item README.md "$out/README.md"
+          Compress-Archive -Path "$out/*" -DestinationPath "maguna-${{ github.ref_name }}-windows-x64-portable.zip"
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            maguna-${{ github.ref_name }}-windows-x64-portable.zip
+          generate_release_notes: true
+          overwrite_files: true
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - run: npm run tauri -- build --bundles dmg,app
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: src-tauri/target/release/bundle/dmg/*.dmg
+          generate_release_notes: true
+          overwrite_files: true
+
+  linux:
+    runs-on: ubuntu-24.04
+    env:
+      APPIMAGE_EXTRACT_AND_RUN: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          for pkg in dpkg-dev libgtk-3-bin libglib2.0-bin libgdk-pixbuf-2.0-bin libgdk-pixbuf2.0-bin libgdk-pixbuf-2.0-dev libgdk-pixbuf2.0-dev libgirepository1.0-dev libgirepository-2.0-dev desktop-file-utils libfuse2t64 libfuse2; do
+            sudo apt-get install -y "$pkg" || true
+          done
+      - run: npm ci
+      - run: npm run tauri -- build --bundles appimage
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: src-tauri/target/release/bundle/appimage/*.AppImage
+          generate_release_notes: true
+          overwrite_files: true

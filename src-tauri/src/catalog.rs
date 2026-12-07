@@ -1,0 +1,358 @@
+use crate::hardware::{HardwareProfile, HardwareTier, ModelFit, evaluate_model_fit};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelFileSpec {
+    /// Local filename saved inside the model directory
+    pub filename: String,
+    /// Full download URL (Hugging Face resolve/main URL)
+    pub url: String,
+    /// Expected size in bytes (approximate, for UI display before HEAD)
+    pub size_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogModel {
+    pub id: String,
+    pub name: String,
+    pub family: String,
+    pub quantization: String,
+    pub parameters: String,
+    pub license: String,
+    #[serde(default)]
+    pub release_date: Option<String>,
+    pub description: String,
+    pub tags: Vec<String>,
+    pub tier: HardwareTier,
+    pub min_vram_mb: u64,
+    pub min_ram_mb: u64,
+    pub supports_hybrid_ram: bool,
+    pub supports_reasoning: bool,
+    pub default_ctx_size: u32,
+    pub repo_id: String,
+    pub files: Vec<ModelFileSpec>,
+    pub is_custom: bool,
+    /// Optional local absolute path for imported .gguf files
+    pub local_path: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelCatalogEntry {
+    #[serde(flatten)]
+    pub model: CatalogModel,
+    pub total_size_bytes: u64,
+    pub installed: bool,
+    pub entry_path: Option<String>,
+    pub fit: ModelFit,
+    pub recommended: bool,
+}
+
+fn hf_url(repo: &str, path: &str) -> String {
+    format!("https://huggingface.co/{repo}/resolve/main/{path}?download=true")
+}
+
+pub fn builtin_catalog() -> Vec<CatalogModel> {
+    vec![
+        CatalogModel {
+            id: "qwen3.5-4b-iq4nl".into(),
+            name: "Qwen 3.5 4B".into(),
+            family: "Qwen".into(),
+            quantization: "IQ4_NL".into(),
+            parameters: "4B".into(),
+            license: "Apache 2.0".into(),
+            release_date: Some("2026-03-02".into()),
+            description: "Ultra-fast lightweight model built for 8 GB Macs and entry-level laptops. Great for quick translations, drafts, and everyday Q&A.".into(),
+            tags: vec!["Fast".into(), "Multilingual".into(), "8 GB Ready".into()],
+            tier: HardwareTier::Light,
+            min_vram_mb: 3_000,
+            min_ram_mb: 4_000,
+            supports_hybrid_ram: false,
+            supports_reasoning: true,
+            default_ctx_size: 16_384,
+            repo_id: "unsloth/Qwen3.5-4B-GGUF".into(),
+            files: vec![ModelFileSpec {
+                filename: "Qwen3.5-4B-IQ4_NL.gguf".into(),
+                url: hf_url("unsloth/Qwen3.5-4B-GGUF", "Qwen3.5-4B-IQ4_NL.gguf"),
+                size_bytes: 2_577_000_000,
+            }],
+            is_custom: false,
+            local_path: None,
+        },
+        CatalogModel {
+            id: "gemma-4-e4b-q4km".into(),
+            name: "Gemma 4 E4B".into(),
+            family: "Gemma".into(),
+            quantization: "Q4_K_M".into(),
+            parameters: "E4B".into(),
+            license: "Gemma".into(),
+            release_date: Some("2026-04-01".into()),
+            description: "Google's compact Gemma 4 model. Clean formatting, natural prose, and crisp instruction-following on 8 GB+ devices.".into(),
+            tags: vec!["Compact".into(), "Clean Prose".into(), "8 GB Ready".into()],
+            tier: HardwareTier::Light,
+            min_vram_mb: 5_200,
+            min_ram_mb: 6_000,
+            supports_hybrid_ram: false,
+            supports_reasoning: true,
+            default_ctx_size: 16_384,
+            repo_id: "unsloth/gemma-4-E4B-it-GGUF".into(),
+            files: vec![ModelFileSpec {
+                filename: "gemma-4-E4B-it-Q4_K_M.gguf".into(),
+                url: hf_url("unsloth/gemma-4-E4B-it-GGUF", "gemma-4-E4B-it-Q4_K_M.gguf"),
+                size_bytes: 4_982_000_000,
+            }],
+            is_custom: false,
+            local_path: None,
+        },
+        CatalogModel {
+            id: "qwen3.5-9b-q4km".into(),
+            name: "Qwen 3.5 9B".into(),
+            family: "Qwen".into(),
+            quantization: "Q4_K_M".into(),
+            parameters: "9B".into(),
+            license: "Apache 2.0".into(),
+            release_date: Some("2026-02-28".into()),
+            description: "Strong multilingual accuracy, translations, and structured answers while fitting comfortably in 8–12 GB VRAM.".into(),
+            tags: vec!["Multilingual".into(), "Reasoning".into(), "Balanced".into()],
+            tier: HardwareTier::Balanced,
+            min_vram_mb: 6_400,
+            min_ram_mb: 8_000,
+            supports_hybrid_ram: false,
+            supports_reasoning: true,
+            default_ctx_size: 16_384,
+            repo_id: "unsloth/Qwen3.5-9B-GGUF".into(),
+            files: vec![ModelFileSpec {
+                filename: "Qwen3.5-9B-Q4_K_M.gguf".into(),
+                url: hf_url("unsloth/Qwen3.5-9B-GGUF", "Qwen3.5-9B-Q4_K_M.gguf"),
+                size_bytes: 5_680_000_000,
+            }],
+            is_custom: false,
+            local_path: None,
+        },
+        CatalogModel {
+            id: "gemma-4-12b-q4km".into(),
+            name: "Gemma 4 12B".into(),
+            family: "Gemma".into(),
+            quantization: "Q4_K_M".into(),
+            parameters: "12B".into(),
+            license: "Gemma".into(),
+            release_date: Some("2026-05-29".into()),
+            description: "The sweet spot for RTX 3080 (10 GB+) and 16 GB Macs. High-quality writing, nuanced translations, and solid general Q&A.".into(),
+            tags: vec!["Sweet Spot".into(), "Writing".into(), "10 GB+ VRAM".into()],
+            tier: HardwareTier::Balanced,
+            min_vram_mb: 7_800,
+            min_ram_mb: 10_000,
+            supports_hybrid_ram: false,
+            supports_reasoning: true,
+            default_ctx_size: 16_384,
+            repo_id: "unsloth/gemma-4-12b-it-GGUF".into(),
+            files: vec![ModelFileSpec {
+                filename: "gemma-4-12b-it-Q4_K_M.gguf".into(),
+                url: hf_url("unsloth/gemma-4-12b-it-GGUF", "gemma-4-12b-it-Q4_K_M.gguf"),
+                size_bytes: 7_119_000_000,
+            }],
+            is_custom: false,
+            local_path: None,
+        },
+        CatalogModel {
+            id: "qwen3.5-9b-q8".into(),
+            name: "Qwen 3.5 9B (High Precision)".into(),
+            family: "Qwen".into(),
+            quantization: "Q8_0".into(),
+            parameters: "9B".into(),
+            license: "Apache 2.0".into(),
+            release_date: Some("2026-02-28".into()),
+            description: "Near-lossless 8-bit quantization for 12–16 GB GPUs. Extra sharp for exact translations and strict instructions.".into(),
+            tags: vec!["High Precision".into(), "Multilingual".into(), "12 GB+ VRAM".into()],
+            tier: HardwareTier::Balanced,
+            min_vram_mb: 10_200,
+            min_ram_mb: 12_000,
+            supports_hybrid_ram: false,
+            supports_reasoning: true,
+            default_ctx_size: 16_384,
+            repo_id: "unsloth/Qwen3.5-9B-GGUF".into(),
+            files: vec![ModelFileSpec {
+                filename: "Qwen3.5-9B-Q8_0.gguf".into(),
+                url: hf_url("unsloth/Qwen3.5-9B-GGUF", "Qwen3.5-9B-Q8_0.gguf"),
+                size_bytes: 9_524_000_000,
+            }],
+            is_custom: false,
+            local_path: None,
+        },
+        CatalogModel {
+            id: "qwen4-35b-a3b-iq4xs".into(),
+            name: "Qwen 4 35B-A3B (MoE)".into(),
+            family: "Qwen 4".into(),
+            quantization: "UD-IQ4_XS".into(),
+            parameters: "35B (3B active)".into(),
+            license: "Apache 2.0".into(),
+            release_date: Some("2026-12-03".into()),
+            description: "Alibaba's flagship single-GPU MoE model. Runs the 35B backbone on GPU while mapping its 20B n-gram table to host RAM for fast generation.".into(),
+            tags: vec!["Flagship MoE".into(), "Reasoning".into(), "24 GB+ VRAM".into()],
+            tier: HardwareTier::Heavy,
+            min_vram_mb: 20_000,
+            min_ram_mb: 16_000,
+            supports_hybrid_ram: true,
+            supports_reasoning: true,
+            default_ctx_size: 16_384,
+            repo_id: "unsloth/Qwen4-35B-A3B-GGUF".into(),
+            files: vec![
+                ModelFileSpec {
+                    filename: "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf".into(),
+                    url: hf_url(
+                        "unsloth/Qwen4-35B-A3B-GGUF",
+                        "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+                    ),
+                    size_bytes: 20_519_000_000,
+                },
+                ModelFileSpec {
+                    filename: "Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf".into(),
+                    url: hf_url(
+                        "unsloth/Qwen4-35B-A3B-GGUF",
+                        "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+                    ),
+                    size_bytes: 11_521_000_000,
+                },
+            ],
+            is_custom: false,
+            local_path: None,
+        },
+        CatalogModel {
+            id: "qwen4-35b-a3b-q4km".into(),
+            name: "Qwen 4 35B-A3B (MoE Q4_K_M)".into(),
+            family: "Qwen 4".into(),
+            quantization: "UD-Q4_K_M".into(),
+            parameters: "35B (3B active)".into(),
+            license: "Apache 2.0".into(),
+            release_date: Some("2026-12-03".into()),
+            description: "Higher-fidelity 4-bit dynamic quant of Qwen 4 35B-A3B for 24–32 GB GPUs and 36 GB+ Macs with 32 GB+ system RAM.".into(),
+            tags: vec!["Flagship MoE".into(), "High Fidelity".into(), "24 GB+ VRAM".into()],
+            tier: HardwareTier::Heavy,
+            min_vram_mb: 23_000,
+            min_ram_mb: 16_000,
+            supports_hybrid_ram: true,
+            supports_reasoning: true,
+            default_ctx_size: 16_384,
+            repo_id: "unsloth/Qwen4-35B-A3B-GGUF".into(),
+            files: vec![
+                ModelFileSpec {
+                    filename: "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf".into(),
+                    url: hf_url(
+                        "unsloth/Qwen4-35B-A3B-GGUF",
+                        "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+                    ),
+                    size_bytes: 23_665_000_000,
+                },
+                ModelFileSpec {
+                    filename: "Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf".into(),
+                    url: hf_url(
+                        "unsloth/Qwen4-35B-A3B-GGUF",
+                        "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
+                    ),
+                    size_bytes: 11_521_000_000,
+                },
+            ],
+            is_custom: false,
+            local_path: None,
+        },
+    ]
+}
+
+pub fn model_dir(models_root: &Path, model_id: &str) -> PathBuf {
+    models_root.join(model_id)
+}
+
+pub fn resolve_installed_entry(models_root: &Path, model: &CatalogModel) -> Option<PathBuf> {
+    if let Some(ref local) = model.local_path {
+        let p = PathBuf::from(local);
+        return if p.exists() { Some(p) } else { None };
+    }
+
+    if model.files.is_empty() {
+        return None;
+    }
+
+    let dir = model_dir(models_root, &model.id);
+    let all_present = model.files.iter().all(|f| dir.join(&f.filename).exists());
+
+    if all_present {
+        Some(dir.join(&model.files[0].filename))
+    } else {
+        None
+    }
+}
+
+pub fn build_catalog_view(
+    models_root: &Path,
+    custom_models: &[CatalogModel],
+    hw: &HardwareProfile,
+) -> Vec<ModelCatalogEntry> {
+    let mut all = builtin_catalog();
+    all.extend(custom_models.iter().cloned());
+
+    all.into_iter()
+        .map(|model| {
+            let entry_path = resolve_installed_entry(models_root, &model);
+            let installed = entry_path.is_some();
+            let total_size_bytes = if let Some(ref local) = model.local_path {
+                fs::metadata(local).map(|m| m.len()).unwrap_or(0)
+            } else {
+                model.files.iter().map(|f| f.size_bytes).sum()
+            };
+            let fit = evaluate_model_fit(
+                hw,
+                model.min_vram_mb,
+                model.min_ram_mb,
+                model.supports_hybrid_ram,
+            );
+            let recommended = !model.is_custom
+                && model.tier == hw.recommended_tier
+                && matches!(fit, ModelFit::Optimal | ModelFit::Hybrid);
+
+            ModelCatalogEntry {
+                model,
+                total_size_bytes,
+                installed,
+                entry_path: entry_path.map(|p| p.to_string_lossy().to_string()),
+                fit,
+                recommended,
+            }
+        })
+        .collect()
+}
+
+pub fn delete_model_files(models_root: &Path, model: &CatalogModel) -> Result<(), String> {
+    if model.local_path.is_some() {
+        // Imported local files are referenced in place; never delete the user's external file
+        return Ok(());
+    }
+    let dir = model_dir(models_root, &model.id);
+    if dir.exists() {
+        fs::remove_dir_all(&dir).map_err(|e| format!("Failed to remove model directory: {e}"))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builtin_catalog_has_unique_ids_and_valid_urls() {
+        let catalog = builtin_catalog();
+        assert!(catalog.len() >= 6);
+        let mut ids = std::collections::HashSet::new();
+        for m in &catalog {
+            assert!(ids.insert(&m.id), "duplicate model id: {}", m.id);
+            assert!(!m.files.is_empty(), "model {} has no files", m.id);
+            for f in &m.files {
+                assert!(f.url.starts_with("https://huggingface.co/"));
+                assert!(f.filename.ends_with(".gguf"));
+            }
+        }
+    }
+}

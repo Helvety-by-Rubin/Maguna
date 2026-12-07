@@ -1,0 +1,128 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    font-family: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color-scheme: light;
+  }
+
+  .dark {
+    color-scheme: dark;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 120, 128, 0.28);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 120, 128, 0.45);
+}
+
+/* Clean prose styling for markdown responses */
+.maguna-prose {
+  font-size: 0.9375rem;
+  line-height: 1.65;
+}
+.maguna-prose > *:first-child {
+  margin-top: 0;
+}
+.maguna-prose > *:last-child {
+  margin-bottom: 0;
+}
+.maguna-prose p {
+  margin: 0.65em 0;
+}
+.maguna-prose ul,
+.maguna-prose ol {
+  margin: 0.6em 0;
+  padding-left: 1.4em;
+}
+.maguna-prose ul {
+  list-style-type: disc;
+}
+.maguna-prose ol {
+  list-style-type: decimal;
+}
+.maguna-prose li {
+  margin: 0.25em 0;
+}
+.maguna-prose h1,
+.maguna-prose h2,
+.maguna-prose h3 {
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin: 1.1em 0 0.4em;
+}
+.maguna-prose h1 {
+  font-size: 1.25rem;
+}
+.maguna-prose h2 {
+  font-size: 1.1rem;
+}
+.maguna-prose h3 {
+  font-size: 1rem;
+}
+.maguna-prose code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.85em;
+  padding: 0.15em 0.35em;
+  border-radius: 0.3rem;
+  background: rgba(128, 128, 128, 0.14);
+}
+.maguna-prose pre {
+  margin: 0.8em 0;
+  padding: 0.85rem 1rem;
+  border-radius: 0.6rem;
+  overflow-x: auto;
+  background: #141416;
+  color: #f4f4f6;
+}
+.maguna-prose pre code {
+  background: transparent;
+  padding: 0;
+  font-size: 0.825rem;
+  color: inherit;
+}
+.maguna-prose blockquote {
+  border-left: 2px solid rgba(128, 128, 128, 0.4);
+  padding-left: 0.85rem;
+  margin: 0.7em 0;
+  opacity: 0.85;
+}
+.maguna-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.8em 0;
+  font-size: 0.875rem;
+}
+.maguna-prose th,
+.maguna-prose td {
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  padding: 0.45rem 0.65rem;
+  text-align: left;
+}
+.maguna-prose th {
+  font-weight: 600;
+  background: rgba(128, 128, 128, 0.08);
+}

@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+src-tauri/target/
+
+# Local model weights & runtime cache
+*.gguf
+*.bin
+.spike-models/
+
+# OS & editor
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.local
