@@ -45,7 +45,7 @@ cargo test
 
 ## Links
 
-- Product page: [helvety.com/store/products/maguna](https://helvety.com/store/products/maguna)
+- Product page: [helvety.com/solutions/maguna](https://helvety.com/solutions/maguna)
 - Releases: [GitHub Releases](https://github.com/Helvety-by-Rubin/Maguna/releases)
 - Website: [helvety.com](https://helvety.com)
 - Legal: [Privacy Policy](https://helvety.com/privacy) · [Terms of Service](https://helvety.com/terms) · [Impressum](https://helvety.com/impressum)
