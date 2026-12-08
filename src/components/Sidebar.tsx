@@ -2,19 +2,26 @@ import {
   Boxes,
   Cpu,
   FolderGit2,
+  Image as ImageIcon,
   MessageSquare,
   Plus,
   Search,
   Settings,
   Trash2,
+  Volume2,
 } from "lucide-react";
 import { useState } from "react";
-import type { ConversationSummary, ModelCatalogEntry, RuntimeInfo } from "../types";
+import type {
+  ConversationSummary,
+  ModelCatalogEntry,
+  NavTab,
+  RuntimeInfo,
+} from "../types";
 import { MagunaLogo } from "./MagunaLogo";
 
 interface SidebarProps {
-  activeTab: "chat" | "projects" | "models";
-  onSelectTab: (tab: "chat" | "projects" | "models") => void;
+  activeTab: NavTab;
+  onSelectTab: (tab: NavTab) => void;
   conversations: ConversationSummary[];
   activeConversationId: string | null;
   onSelectConversation: (id: string) => void;
@@ -73,52 +80,79 @@ export function Sidebar({
       </div>
 
       {/* Primary Nav */}
-      <div className="grid grid-cols-3 gap-1 px-3 pb-3">
-        <button
-          onClick={() => onSelectTab("chat")}
-          className={`flex items-center justify-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium transition ${
-            activeTab === "chat"
-              ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-950"
-              : "text-neutral-600 hover:bg-neutral-200/70 dark:text-neutral-400 dark:hover:bg-neutral-800/70"
-          }`}
-        >
-          <MessageSquare className="h-3.5 w-3.5" />
-          Chat
-        </button>
-        <button
-          onClick={() => onSelectTab("projects")}
-          className={`flex items-center justify-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium transition ${
-            activeTab === "projects"
-              ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-950"
-              : "text-neutral-600 hover:bg-neutral-200/70 dark:text-neutral-400 dark:hover:bg-neutral-800/70"
-          }`}
-        >
-          <FolderGit2 className="h-3.5 w-3.5" />
-          Code
-          {projectCount > 0 && (
-            <span
-              className={`rounded-full px-1 text-[10px] ${
-                activeTab === "projects"
-                  ? "bg-white/20 text-white dark:bg-neutral-900/20 dark:text-neutral-900"
-                  : "bg-neutral-200 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400"
-              }`}
-            >
-              {projectCount}
-            </span>
-          )}
-        </button>
+      <div className="space-y-1 px-3 pb-3">
+        <div className="grid grid-cols-2 gap-1">
+          <button
+            onClick={() => onSelectTab("chat")}
+            className={`flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition ${
+              activeTab === "chat"
+                ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-950"
+                : "text-neutral-600 hover:bg-neutral-200/70 dark:text-neutral-400 dark:hover:bg-neutral-800/70"
+            }`}
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            Chat
+          </button>
+          <button
+            onClick={() => onSelectTab("projects")}
+            className={`flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition ${
+              activeTab === "projects"
+                ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-950"
+                : "text-neutral-600 hover:bg-neutral-200/70 dark:text-neutral-400 dark:hover:bg-neutral-800/70"
+            }`}
+          >
+            <FolderGit2 className="h-3.5 w-3.5" />
+            Code
+            {projectCount > 0 && (
+              <span
+                className={`rounded-full px-1 text-[10px] ${
+                  activeTab === "projects"
+                    ? "bg-white/20 text-white dark:bg-neutral-900/20 dark:text-neutral-900"
+                    : "bg-neutral-200 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400"
+                }`}
+              >
+                {projectCount}
+              </span>
+            )}
+          </button>
+          <button
+            onClick={() => onSelectTab("image")}
+            className={`flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition ${
+              activeTab === "image"
+                ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-950"
+                : "text-neutral-600 hover:bg-neutral-200/70 dark:text-neutral-400 dark:hover:bg-neutral-800/70"
+            }`}
+          >
+            <ImageIcon className="h-3.5 w-3.5" />
+            Image
+          </button>
+          <button
+            onClick={() => onSelectTab("speech")}
+            className={`flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition ${
+              activeTab === "speech"
+                ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-950"
+                : "text-neutral-600 hover:bg-neutral-200/70 dark:text-neutral-400 dark:hover:bg-neutral-800/70"
+            }`}
+          >
+            <Volume2 className="h-3.5 w-3.5" />
+            Speech
+          </button>
+        </div>
+
         <button
           onClick={() => onSelectTab("models")}
-          className={`flex items-center justify-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium transition ${
+          className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
             activeTab === "models"
               ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-950"
               : "text-neutral-600 hover:bg-neutral-200/70 dark:text-neutral-400 dark:hover:bg-neutral-800/70"
           }`}
         >
-          <Boxes className="h-3.5 w-3.5" />
-          Models
+          <span className="flex items-center gap-1.5">
+            <Boxes className="h-3.5 w-3.5" />
+            Models
+          </span>
           <span
-            className={`rounded-full px-1 text-[10px] ${
+            className={`rounded-full px-1.5 text-[10px] ${
               activeTab === "models"
                 ? "bg-white/20 text-white dark:bg-neutral-900/20 dark:text-neutral-900"
                 : "bg-neutral-200 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400"

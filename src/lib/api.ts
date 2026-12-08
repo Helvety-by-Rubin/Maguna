@@ -3,12 +3,17 @@ import type {
   AppSettings,
   Conversation,
   ConversationSummary,
+  GeneratedImageRecord,
   HardwareProfile,
+  ImageGenerateRequest,
+  ImageRuntimeInfo,
   ModelCatalogEntry,
   Project,
   ReasoningEffort,
   RuntimeInfo,
   RuntimeUpdateStatus,
+  SpeechRecord,
+  SpeechRequest,
   TaskPreset,
 } from "../types";
 
@@ -81,6 +86,24 @@ export const api = {
   openModelsFolder: () => invoke<void>("open_models_folder"),
   revealModelInFolder: (modelId: string) =>
     invoke<void>("reveal_model_in_folder", { modelId }),
+  revealFileInFolder: (path: string) =>
+    invoke<void>("reveal_file_in_folder", { path }),
+  readMediaDataUrl: (filePath: string) =>
+    invoke<string>("read_media_data_url", { filePath }),
+  getImageRuntimeStatus: () => invoke<ImageRuntimeInfo>("get_image_runtime_status"),
+  installImageRuntime: () => invoke<ImageRuntimeInfo>("install_image_runtime"),
+  generateImage: (request: ImageGenerateRequest) =>
+    invoke<GeneratedImageRecord>("generate_image", { request }),
+  abortImageGeneration: () => invoke<boolean>("abort_image_generation"),
+  listGeneratedImages: () => invoke<GeneratedImageRecord[]>("list_generated_images"),
+  deleteGeneratedImage: (id: string) =>
+    invoke<void>("delete_generated_image", { id }),
+  hasTtsRuntime: () => invoke<boolean>("has_tts_runtime"),
+  synthesizeSpeech: (request: SpeechRequest) =>
+    invoke<SpeechRecord>("synthesize_speech", { request }),
+  abortSpeechSynthesis: () => invoke<boolean>("abort_speech_synthesis"),
+  listSpeechRecords: () => invoke<SpeechRecord[]>("list_speech_records"),
+  deleteSpeechRecord: (id: string) => invoke<void>("delete_speech_record", { id }),
 };
 
 export function formatBytes(bytes: number): string {

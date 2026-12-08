@@ -136,7 +136,11 @@ async fn download_model_files(
     fs::create_dir_all(&dir).map_err(|e| format!("Failed to create model folder: {e}"))?;
 
     let client = reqwest::Client::builder()
-        .user_agent("Maguna/0.1.0 (Helvety by Rubin)")
+        .user_agent(concat!(
+            "Maguna/",
+            env!("CARGO_PKG_VERSION"),
+            " (Helvety by Rubin)"
+        ))
         .build()
         .map_err(|e| format!("Failed to initialize HTTP client: {e}"))?;
 

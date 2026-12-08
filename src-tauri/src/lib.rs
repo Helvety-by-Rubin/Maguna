@@ -2,14 +2,16 @@ mod catalog;
 mod chat;
 mod downloads;
 mod hardware;
+mod image_gen;
 mod projects;
 mod runtime;
+mod speech;
 mod storage;
 mod tools;
 
 use catalog::{
-    CatalogModel, ModelCatalogEntry, ModelFileSpec, build_catalog_view, delete_model_files,
-    resolve_installed_entry,
+    CatalogModel, ModelCapability, ModelCatalogEntry, ModelFileSpec, build_catalog_view,
+    delete_model_files, resolve_installed_entry,
 };
 use chat::{
     ChatController, ChatDoneEvent, ChatErrorEvent, derive_title_from_prompt, stream_completion,
@@ -17,8 +19,10 @@ use chat::{
 use chrono::Utc;
 use downloads::DownloadManager;
 use hardware::{HardwareProfile, HardwareTier, detect_hardware};
+use image_gen::{GeneratedImageRecord, ImageGenManager, ImageGenerateRequest, ImageRuntimeInfo};
 use projects::{Project, normalize_roots};
 use runtime::{RuntimeInfo, RuntimeManager, RuntimeUpdateStatus};
+use speech::{SpeechManager, SpeechRecord, SpeechRequest, encode_base64};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -34,6 +38,8 @@ pub struct AppState {
     pub models_root: PathBuf,
     pub hardware: HardwareProfile,
     pub runtime: Arc<RuntimeManager>,
+    pub image_gen: Arc<ImageGenManager>,
+    pub speech: Arc<SpeechManager>,
     pub downloads: Arc<DownloadManager>,
     pub chat: Arc<ChatController>,
     pub approvals: Arc<ApprovalManager>,
@@ -163,6 +169,7 @@ fn import_local_gguf(
         id: format!("local-{}", Uuid::new_v4().simple()),
         name,
         family: "Local".into(),
+        capability: ModelCapability::Chat,
         quantization: "GGUF".into(),
         parameters: "Custom".into(),
         license: "Local file".into(),
@@ -227,6 +234,7 @@ fn add_custom_hf_model(
             name.trim().to_string()
         },
         family: "Custom".into(),
+        capability: ModelCapability::Chat,
         quantization: "GGUF".into(),
         parameters: "Custom".into(),
         license: "Check Hugging Face".into(),
@@ -244,6 +252,7 @@ fn add_custom_hf_model(
             filename,
             url: trimmed_url,
             size_bytes: 0,
+            role: None,
         }],
         is_custom: true,
         local_path: None,
@@ -267,6 +276,12 @@ async fn load_model(state: State<'_, AppState>, model_id: String) -> Result<Runt
         .chain(custom)
         .find(|m| m.id == model_id)
         .ok_or_else(|| format!("Model not found: {model_id}"))?;
+
+    if model.capability != ModelCapability::Chat {
+        return Err(
+            "Image and Speech models run directly from the Image or Speech tabs.".to_string(),
+        );
+    }
 
     let entry = resolve_installed_entry(&state.models_root, &model)
         .ok_or_else(|| "Model weights are not downloaded yet.".to_string())?;
@@ -520,6 +535,162 @@ fn delete_project(state: State<'_, AppState>, id: String) -> Result<(), String> 
 }
 
 #[tauri::command]
+fn get_image_runtime_status(state: State<'_, AppState>) -> ImageRuntimeInfo {
+    state.image_gen.status()
+}
+
+#[tauri::command]
+async fn install_image_runtime(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<ImageRuntimeInfo, String> {
+    let settings = state.storage.load_settings();
+    state
+        .image_gen
+        .install_latest(&app, &state.hardware, &settings.gpu_backend)
+        .await
+}
+
+#[tauri::command]
+async fn generate_image(
+    state: State<'_, AppState>,
+    request: ImageGenerateRequest,
+) -> Result<GeneratedImageRecord, String> {
+    let custom = state.storage.load_custom_models();
+    let model = catalog::builtin_catalog()
+        .into_iter()
+        .chain(custom)
+        .find(|m| m.id == request.model_id)
+        .ok_or_else(|| format!("Model not found: {}", request.model_id))?;
+
+    state
+        .image_gen
+        .generate(&state.models_root, &model, request)
+        .await
+}
+
+#[tauri::command]
+fn abort_image_generation(state: State<'_, AppState>) -> bool {
+    state.image_gen.abort()
+}
+
+#[tauri::command]
+fn list_generated_images(state: State<'_, AppState>) -> Vec<GeneratedImageRecord> {
+    state.image_gen.list()
+}
+
+#[tauri::command]
+fn delete_generated_image(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    state.image_gen.delete(&id)
+}
+
+#[tauri::command]
+fn has_tts_runtime(state: State<'_, AppState>) -> bool {
+    state.runtime.tts_binary_path().is_some()
+}
+
+#[tauri::command]
+async fn synthesize_speech(
+    state: State<'_, AppState>,
+    request: SpeechRequest,
+) -> Result<SpeechRecord, String> {
+    let tts_bin = state.runtime.tts_binary_path().ok_or_else(|| {
+        "Local inference engine (llama.cpp with llama-tts) is not installed or needs an update."
+            .to_string()
+    })?;
+    let custom = state.storage.load_custom_models();
+    let model = catalog::builtin_catalog()
+        .into_iter()
+        .chain(custom)
+        .find(|m| m.id == request.model_id)
+        .ok_or_else(|| format!("Model not found: {}", request.model_id))?;
+    let settings = state.storage.load_settings();
+
+    state
+        .speech
+        .synthesize(
+            &tts_bin,
+            &state.models_root,
+            &model,
+            request,
+            &settings.gpu_backend,
+        )
+        .await
+}
+
+#[tauri::command]
+fn abort_speech_synthesis(state: State<'_, AppState>) -> bool {
+    state.speech.abort()
+}
+
+#[tauri::command]
+fn list_speech_records(state: State<'_, AppState>) -> Vec<SpeechRecord> {
+    state.speech.list()
+}
+
+#[tauri::command]
+fn delete_speech_record(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    state.speech.delete(&id)
+}
+
+#[tauri::command]
+fn read_media_data_url(state: State<'_, AppState>, file_path: String) -> Result<String, String> {
+    let target =
+        fs::canonicalize(&file_path).map_err(|e| format!("Failed to locate media file: {e}"))?;
+    let allowed_images = fs::canonicalize(state.image_gen.output_dir()).ok();
+    let allowed_speech = fs::canonicalize(state.speech.output_dir()).ok();
+
+    let in_images = allowed_images
+        .as_ref()
+        .is_some_and(|dir| target.starts_with(dir));
+    let in_speech = allowed_speech
+        .as_ref()
+        .is_some_and(|dir| target.starts_with(dir));
+
+    if !in_images && !in_speech {
+        return Err("Access denied: file is outside Maguna outputs directory.".to_string());
+    }
+
+    let mime = match target.extension().and_then(|e| e.to_str()) {
+        Some("png") => "image/png",
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        Some("webp") => "image/webp",
+        Some("wav") => "audio/wav",
+        _ => return Err("Unsupported media file type.".to_string()),
+    };
+
+    let bytes = fs::read(&target).map_err(|e| format!("Failed to read media file: {e}"))?;
+    Ok(format!("data:{mime};base64,{}", encode_base64(&bytes)))
+}
+
+#[tauri::command]
+fn reveal_file_in_folder(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<(), String> {
+    let target =
+        fs::canonicalize(&path).map_err(|e| format!("Failed to locate file to reveal: {e}"))?;
+    let allowed_images = fs::canonicalize(state.image_gen.output_dir()).ok();
+    let allowed_speech = fs::canonicalize(state.speech.output_dir()).ok();
+
+    let in_outputs = allowed_images
+        .as_ref()
+        .is_some_and(|dir| target.starts_with(dir))
+        || allowed_speech
+            .as_ref()
+            .is_some_and(|dir| target.starts_with(dir));
+
+    if !in_outputs {
+        return Err("Access denied: file is outside Maguna outputs directory.".to_string());
+    }
+
+    app.opener()
+        .reveal_item_in_dir(target)
+        .map_err(|e| format!("Failed to reveal file: {e}"))
+}
+
+#[tauri::command]
 fn open_folder(app: AppHandle, path: String) -> Result<(), String> {
     app.opener()
         .open_path(path, None::<&str>)
@@ -571,6 +742,12 @@ fn reveal_model_in_folder(
         .find(|m| m.id == model_id)
         .ok_or_else(|| format!("Model not found: {model_id}"))?;
 
+    if model.capability != ModelCapability::Chat {
+        return Err(
+            "Image and Speech models run directly from the Image or Speech tabs.".to_string(),
+        );
+    }
+
     let entry = resolve_installed_entry(&state.models_root, &model)
         .ok_or_else(|| "Model files are not on disk.".to_string())?;
 
@@ -594,6 +771,8 @@ pub fn run() {
 
             let hw = detect_hardware();
             let runtime = Arc::new(RuntimeManager::new(&app_data_dir));
+            let image_gen = Arc::new(ImageGenManager::new(&app_data_dir));
+            let speech = Arc::new(SpeechManager::new(&app_data_dir));
             let downloads = Arc::new(DownloadManager::new());
             let chat = Arc::new(ChatController::new());
             let approvals = Arc::new(ApprovalManager::new());
@@ -604,6 +783,8 @@ pub fn run() {
                 models_root,
                 hardware: hw,
                 runtime,
+                image_gen,
+                speech,
                 downloads,
                 chat,
                 approvals,
@@ -618,6 +799,8 @@ pub fn run() {
                 state.approvals.reject_all();
                 state.chat.abort();
                 state.runtime.stop_server();
+                state.image_gen.abort();
+                state.speech.abort();
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -646,6 +829,19 @@ pub fn run() {
             update_project,
             delete_project,
             open_folder,
+            reveal_file_in_folder,
+            read_media_data_url,
+            get_image_runtime_status,
+            install_image_runtime,
+            generate_image,
+            abort_image_generation,
+            list_generated_images,
+            delete_generated_image,
+            has_tts_runtime,
+            synthesize_speech,
+            abort_speech_synthesis,
+            list_speech_records,
+            delete_speech_record,
             get_settings,
             save_settings,
             get_data_dir,

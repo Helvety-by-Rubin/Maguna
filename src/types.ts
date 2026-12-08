@@ -1,6 +1,8 @@
 export type HardwareTier = "light" | "balanced" | "heavy";
 export type GpuVendor = "nvidia" | "apple" | "amd" | "intel" | "unknown";
 export type ModelFit = "optimal" | "hybrid" | "tight" | "too_large";
+export type ModelCapability = "chat" | "image" | "speech";
+export type NavTab = "chat" | "projects" | "image" | "speech" | "models";
 export type TaskPreset = "chat" | "translate" | "qa" | "code";
 export type ReasoningEffort = "none" | "low" | "high";
 
@@ -48,12 +50,14 @@ export interface ModelFileSpec {
   filename: string;
   url: string;
   sizeBytes: number;
+  role?: string | null;
 }
 
 export interface ModelCatalogEntry {
   id: string;
   name: string;
   family: string;
+  capability: ModelCapability;
   quantization: string;
   parameters: string;
   license: string;
@@ -174,4 +178,58 @@ export interface AppSettings {
   gpuBackend: "auto" | "cuda" | "vulkan" | "metal" | "cpu";
   theme: "system" | "light" | "dark";
   lastModelId: string | null;
+}
+
+export interface ImageRuntimeInfo {
+  installed: boolean;
+  version: string | null;
+  backend: string | null;
+  binaryPath: string | null;
+  generating: boolean;
+}
+
+export interface ImageGenerateRequest {
+  modelId: string;
+  prompt: string;
+  negativePrompt: string | null;
+  width: number;
+  height: number;
+  steps: number;
+  seed: number | null;
+}
+
+export interface GeneratedImageRecord {
+  id: string;
+  modelId: string;
+  modelName: string;
+  prompt: string;
+  negativePrompt: string | null;
+  width: number;
+  height: number;
+  steps: number;
+  seed: number | null;
+  filePath: string;
+  elapsedMs: number;
+  createdAt: string;
+}
+
+export interface SpeechRequest {
+  modelId: string;
+  text: string;
+  voice: string | null;
+  language: string | null;
+  speakerFile: string | null;
+  speakerText: string | null;
+}
+
+export interface SpeechRecord {
+  id: string;
+  modelId: string;
+  modelName: string;
+  text: string;
+  voice: string | null;
+  language: string | null;
+  filePath: string;
+  elapsedMs: number;
+  createdAt: string;
 }

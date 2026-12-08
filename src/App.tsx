@@ -1,10 +1,12 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState } from "react";
 import { ChatView } from "./components/ChatView";
+import { ImageView } from "./components/ImageView";
 import { ModelsView } from "./components/ModelsView";
 import { ProjectsView } from "./components/ProjectsView";
 import { SettingsModal } from "./components/SettingsModal";
 import { Sidebar } from "./components/Sidebar";
+import { SpeechView } from "./components/SpeechView";
 import { api } from "./lib/api";
 import type {
   AppSettings,
@@ -16,7 +18,9 @@ import type {
   ConversationSummary,
   DownloadProgressEvent,
   HardwareProfile,
+  ImageRuntimeInfo,
   ModelCatalogEntry,
+  NavTab,
   Project,
   ReasoningEffort,
   RuntimeInfo,
@@ -36,7 +40,7 @@ interface StreamingDraft {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<"chat" | "projects" | "models">("chat");
+  const [activeTab, setActiveTab] = useState<NavTab>("chat");
   const [projects, setProjects] = useState<Project[]>([]);
   const [pendingApproval, setPendingApproval] =
     useState<ToolApprovalRequest | null>(null);
@@ -48,6 +52,12 @@ export default function App() {
   const [runtimeProgress, setRuntimeProgress] =
     useState<RuntimeProgressEvent | null>(null);
   const [installingRuntime, setInstallingRuntime] = useState(false);
+
+  const [imageRuntime, setImageRuntime] = useState<ImageRuntimeInfo | null>(null);
+  const [imageRuntimeProgress, setImageRuntimeProgress] =
+    useState<RuntimeProgressEvent | null>(null);
+  const [installingImageRuntime, setInstallingImageRuntime] = useState(false);
+  const [hasTtsRuntime, setHasTtsRuntime] = useState(false);
 
   const [models, setModels] = useState<ModelCatalogEntry[]>([]);
   const [downloads, setDownloads] = useState<
@@ -109,19 +119,32 @@ export default function App() {
     let mounted = true;
     void (async () => {
       try {
-        const [hw, rt, modelList, convList, projectList, loadedSettings, dir] =
-          await Promise.all([
-            api.getHardwareProfile(),
-            api.getRuntimeStatus(),
-            api.listModels(),
-            api.listConversations(),
-            api.listProjects(),
-            api.getSettings(),
-            api.getDataDir(),
-          ]);
+        const [
+          hw,
+          rt,
+          imgRt,
+          ttsReady,
+          modelList,
+          convList,
+          projectList,
+          loadedSettings,
+          dir,
+        ] = await Promise.all([
+          api.getHardwareProfile(),
+          api.getRuntimeStatus(),
+          api.getImageRuntimeStatus(),
+          api.hasTtsRuntime(),
+          api.listModels(),
+          api.listConversations(),
+          api.listProjects(),
+          api.getSettings(),
+          api.getDataDir(),
+        ]);
         if (!mounted) return;
         setHardware(hw);
         setRuntime(rt);
+        setImageRuntime(imgRt);
+        setHasTtsRuntime(ttsReady);
         setModels(modelList);
         setConversations(convList);
         setProjects(projectList);
@@ -167,6 +190,10 @@ export default function App() {
 
     void listen<RuntimeProgressEvent>("runtime:progress", (ev) => {
       setRuntimeProgress(ev.payload);
+    }).then((fn) => unsubs.push(fn));
+
+    void listen<RuntimeProgressEvent>("image_runtime:progress", (ev) => {
+      setImageRuntimeProgress(ev.payload);
     }).then((fn) => unsubs.push(fn));
 
     void listen<DownloadProgressEvent>("download:progress", (ev) => {
@@ -292,6 +319,7 @@ export default function App() {
     try {
       const info = await api.installRuntime();
       setRuntime(info);
+      setHasTtsRuntime(await api.hasTtsRuntime());
       setRuntimeUpdate((prev) =>
         prev
           ? {
@@ -307,6 +335,19 @@ export default function App() {
       setModelsError(String(err));
     } finally {
       setInstallingRuntime(false);
+    }
+  };
+
+  const handleInstallImageRuntime = async () => {
+    setModelsError(null);
+    setInstallingImageRuntime(true);
+    try {
+      const info = await api.installImageRuntime();
+      setImageRuntime(info);
+    } catch (err) {
+      setModelsError(String(err));
+    } finally {
+      setInstallingImageRuntime(false);
     }
   };
 
@@ -554,6 +595,22 @@ export default function App() {
           onOpenFolder={(p) => void api.openFolder(p)}
           onStartCodeChat={(pid) => void handleStartCodeInProject(pid)}
         />
+      ) : activeTab === "image" ? (
+        <ImageView
+          models={models}
+          imageRuntime={imageRuntime}
+          imageRuntimeProgress={imageRuntimeProgress}
+          installingImageRuntime={installingImageRuntime}
+          onInstallImageRuntime={() => void handleInstallImageRuntime()}
+          onGoToModels={() => setActiveTab("models")}
+        />
+      ) : activeTab === "speech" ? (
+        <SpeechView
+          models={models}
+          runtime={runtime}
+          hasTtsRuntime={hasTtsRuntime}
+          onGoToModels={() => setActiveTab("models")}
+        />
       ) : (
         <ModelsView
           hardware={hardware}
@@ -562,17 +619,23 @@ export default function App() {
           checkingRuntimeUpdate={checkingRuntimeUpdate}
           runtimeProgress={runtimeProgress}
           installingRuntime={installingRuntime}
+          imageRuntime={imageRuntime}
+          imageRuntimeProgress={imageRuntimeProgress}
+          installingImageRuntime={installingImageRuntime}
           models={models}
           downloads={downloads}
           loadingModelId={loadingModelId}
           errorBanner={modelsError}
           onInstallRuntime={() => void handleInstallRuntime()}
+          onInstallImageRuntime={() => void handleInstallImageRuntime()}
           onCheckRuntimeUpdate={() => void checkRuntimeForUpdates()}
           onDownloadModel={(id) => void handleDownloadModel(id)}
           onCancelDownload={(id) => void handleCancelDownload(id)}
           onDeleteModel={(id) => void handleDeleteModel(id)}
           onLoadModel={(id) => void handleLoadModel(id)}
           onUnloadModel={() => void handleUnloadModel()}
+          onOpenImageTab={() => setActiveTab("image")}
+          onOpenSpeechTab={() => setActiveTab("speech")}
           onImportLocal={(path) => void handleImportLocal(path)}
           onAddCustomHf={handleAddCustomHf}
           onOpenModelsFolder={() => void api.openModelsFolder()}

@@ -3,6 +3,15 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ModelCapability {
+    #[default]
+    Chat,
+    Image,
+    Speech,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelFileSpec {
@@ -12,6 +21,9 @@ pub struct ModelFileSpec {
     pub url: String,
     /// Expected size in bytes (approximate, for UI display before HEAD)
     pub size_bytes: u64,
+    /// Optional component role for multi-file models ("model", "mmproj", "diffusion", "llm", "vae")
+    #[serde(default)]
+    pub role: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -20,6 +32,8 @@ pub struct CatalogModel {
     pub id: String,
     pub name: String,
     pub family: String,
+    #[serde(default)]
+    pub capability: ModelCapability,
     pub quantization: String,
     pub parameters: String,
     pub license: String,
@@ -62,6 +76,7 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
             id: "qwen3.5-4b-iq4nl".into(),
             name: "Qwen 3.5 4B".into(),
             family: "Qwen".into(),
+            capability: ModelCapability::Chat,
             quantization: "IQ4_NL".into(),
             parameters: "4B".into(),
             license: "Apache 2.0".into(),
@@ -79,6 +94,7 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
                 filename: "Qwen3.5-4B-IQ4_NL.gguf".into(),
                 url: hf_url("unsloth/Qwen3.5-4B-GGUF", "Qwen3.5-4B-IQ4_NL.gguf"),
                 size_bytes: 2_577_000_000,
+                role: None,
             }],
             is_custom: false,
             local_path: None,
@@ -87,6 +103,7 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
             id: "gemma-4-e4b-q4km".into(),
             name: "Gemma 4 E4B".into(),
             family: "Gemma".into(),
+            capability: ModelCapability::Chat,
             quantization: "Q4_K_M".into(),
             parameters: "E4B".into(),
             license: "Gemma".into(),
@@ -104,6 +121,7 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
                 filename: "gemma-4-E4B-it-Q4_K_M.gguf".into(),
                 url: hf_url("unsloth/gemma-4-E4B-it-GGUF", "gemma-4-E4B-it-Q4_K_M.gguf"),
                 size_bytes: 4_982_000_000,
+                role: None,
             }],
             is_custom: false,
             local_path: None,
@@ -112,6 +130,7 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
             id: "qwen3.5-9b-q4km".into(),
             name: "Qwen 3.5 9B".into(),
             family: "Qwen".into(),
+            capability: ModelCapability::Chat,
             quantization: "Q4_K_M".into(),
             parameters: "9B".into(),
             license: "Apache 2.0".into(),
@@ -129,6 +148,7 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
                 filename: "Qwen3.5-9B-Q4_K_M.gguf".into(),
                 url: hf_url("unsloth/Qwen3.5-9B-GGUF", "Qwen3.5-9B-Q4_K_M.gguf"),
                 size_bytes: 5_680_000_000,
+                role: None,
             }],
             is_custom: false,
             local_path: None,
@@ -137,6 +157,7 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
             id: "gemma-4-12b-q4km".into(),
             name: "Gemma 4 12B".into(),
             family: "Gemma".into(),
+            capability: ModelCapability::Chat,
             quantization: "Q4_K_M".into(),
             parameters: "12B".into(),
             license: "Gemma".into(),
@@ -154,6 +175,7 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
                 filename: "gemma-4-12b-it-Q4_K_M.gguf".into(),
                 url: hf_url("unsloth/gemma-4-12b-it-GGUF", "gemma-4-12b-it-Q4_K_M.gguf"),
                 size_bytes: 7_119_000_000,
+                role: None,
             }],
             is_custom: false,
             local_path: None,
@@ -162,6 +184,7 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
             id: "qwen3.5-9b-q8".into(),
             name: "Qwen 3.5 9B (High Precision)".into(),
             family: "Qwen".into(),
+            capability: ModelCapability::Chat,
             quantization: "Q8_0".into(),
             parameters: "9B".into(),
             license: "Apache 2.0".into(),
@@ -179,6 +202,7 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
                 filename: "Qwen3.5-9B-Q8_0.gguf".into(),
                 url: hf_url("unsloth/Qwen3.5-9B-GGUF", "Qwen3.5-9B-Q8_0.gguf"),
                 size_bytes: 9_524_000_000,
+                role: None,
             }],
             is_custom: false,
             local_path: None,
@@ -187,6 +211,7 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
             id: "qwen4-35b-a3b-iq4xs".into(),
             name: "Qwen 4 35B-A3B (MoE)".into(),
             family: "Qwen 4".into(),
+            capability: ModelCapability::Chat,
             quantization: "UD-IQ4_XS".into(),
             parameters: "35B (3B active)".into(),
             license: "Apache 2.0".into(),
@@ -208,6 +233,7 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
                         "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
                     ),
                     size_bytes: 20_519_000_000,
+                    role: None,
                 },
                 ModelFileSpec {
                     filename: "Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf".into(),
@@ -216,6 +242,7 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
                         "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
                     ),
                     size_bytes: 11_521_000_000,
+                    role: None,
                 },
             ],
             is_custom: false,
@@ -225,6 +252,7 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
             id: "qwen4-35b-a3b-q4km".into(),
             name: "Qwen 4 35B-A3B (MoE Q4_K_M)".into(),
             family: "Qwen 4".into(),
+            capability: ModelCapability::Chat,
             quantization: "UD-Q4_K_M".into(),
             parameters: "35B (3B active)".into(),
             license: "Apache 2.0".into(),
@@ -246,6 +274,7 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
                         "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
                     ),
                     size_bytes: 23_665_000_000,
+                    role: None,
                 },
                 ModelFileSpec {
                     filename: "Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf".into(),
@@ -254,6 +283,127 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
                         "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
                     ),
                     size_bytes: 11_521_000_000,
+                    role: None,
+                },
+            ],
+            is_custom: false,
+            local_path: None,
+        },
+        CatalogModel {
+            id: "z-image-turbo-q4k".into(),
+            name: "Z-Image-Turbo".into(),
+            family: "Z-Image".into(),
+            capability: ModelCapability::Image,
+            quantization: "Q4_K".into(),
+            parameters: "6B + Qwen3-4B".into(),
+            license: "Apache 2.0".into(),
+            release_date: Some("2025-12-01".into()),
+            description: "Fast 8-step photorealistic image generation with sharp text rendering. Runs locally via stable-diffusion.cpp with CPU offload for 6–8 GB+ GPUs.".into(),
+            tags: vec!["Image Gen".into(), "8-Step".into(), "Text Rendering".into()],
+            tier: HardwareTier::Balanced,
+            min_vram_mb: 5_000,
+            min_ram_mb: 10_000,
+            supports_hybrid_ram: true,
+            supports_reasoning: false,
+            default_ctx_size: 0,
+            repo_id: "leejet/Z-Image-Turbo-GGUF".into(),
+            files: vec![
+                ModelFileSpec {
+                    filename: "z_image_turbo-Q4_K.gguf".into(),
+                    url: hf_url("leejet/Z-Image-Turbo-GGUF", "z_image_turbo-Q4_K.gguf"),
+                    size_bytes: 3_864_250_304,
+                    role: Some("diffusion".into()),
+                },
+                ModelFileSpec {
+                    filename: "Qwen3-4B-Instruct-2507-Q4_K_M.gguf".into(),
+                    url: hf_url(
+                        "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+                        "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+                    ),
+                    size_bytes: 2_497_281_120,
+                    role: Some("llm".into()),
+                },
+                ModelFileSpec {
+                    filename: "ae.safetensors".into(),
+                    url: hf_url("black-forest-labs/FLUX.1-schnell", "ae.safetensors"),
+                    size_bytes: 335_304_388,
+                    role: Some("vae".into()),
+                },
+            ],
+            is_custom: false,
+            local_path: None,
+        },
+        CatalogModel {
+            id: "kokoro-82m-f32".into(),
+            name: "Kokoro 82M".into(),
+            family: "Kokoro".into(),
+            capability: ModelCapability::Speech,
+            quantization: "F32 / F16".into(),
+            parameters: "82M".into(),
+            license: "Apache 2.0".into(),
+            release_date: Some("2025-01-25".into()),
+            description: "Ultra-fast, natural English text-to-speech with built-in preset voices. Runs faster than real-time even on CPU via llama.cpp.".into(),
+            tags: vec!["TTS".into(), "CPU Fast".into(), "Preset Voices".into()],
+            tier: HardwareTier::Light,
+            min_vram_mb: 512,
+            min_ram_mb: 1_024,
+            supports_hybrid_ram: false,
+            supports_reasoning: false,
+            default_ctx_size: 0,
+            repo_id: "ggml-org/Kokoro-82M-GGUF".into(),
+            files: vec![
+                ModelFileSpec {
+                    filename: "Kokoro-82M-F32.gguf".into(),
+                    url: hf_url("ggml-org/Kokoro-82M-GGUF", "Kokoro-82M-F32.gguf"),
+                    size_bytes: 61_774_240,
+                    role: Some("model".into()),
+                },
+                ModelFileSpec {
+                    filename: "mmproj-Kokoro-82M-F16.gguf".into(),
+                    url: hf_url("ggml-org/Kokoro-82M-GGUF", "mmproj-Kokoro-82M-F16.gguf"),
+                    size_bytes: 208_456_512,
+                    role: Some("mmproj".into()),
+                },
+            ],
+            is_custom: false,
+            local_path: None,
+        },
+        CatalogModel {
+            id: "qwen3-tts-1.7b-q4km".into(),
+            name: "Qwen3-TTS 1.7B".into(),
+            family: "Qwen3-TTS".into(),
+            capability: ModelCapability::Speech,
+            quantization: "Q4_K_M".into(),
+            parameters: "1.7B".into(),
+            license: "Apache 2.0".into(),
+            release_date: Some("2026-01-22".into()),
+            description: "Multilingual text-to-speech across 10 languages (including German, English, French, Italian) with zero-shot voice cloning via llama.cpp.".into(),
+            tags: vec!["TTS".into(), "Multilingual".into(), "Voice Cloning".into()],
+            tier: HardwareTier::Light,
+            min_vram_mb: 2_500,
+            min_ram_mb: 4_000,
+            supports_hybrid_ram: false,
+            supports_reasoning: false,
+            default_ctx_size: 0,
+            repo_id: "ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF".into(),
+            files: vec![
+                ModelFileSpec {
+                    filename: "Qwen3-TTS-12Hz-1.7B-Base-Q4_K_M.gguf".into(),
+                    url: hf_url(
+                        "ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF",
+                        "Qwen3-TTS-12Hz-1.7B-Base-Q4_K_M.gguf",
+                    ),
+                    size_bytes: 1_035_965_280,
+                    role: Some("model".into()),
+                },
+                ModelFileSpec {
+                    filename: "mmproj-Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf".into(),
+                    url: hf_url(
+                        "ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF",
+                        "mmproj-Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf",
+                    ),
+                    size_bytes: 446_422_912,
+                    role: Some("mmproj".into()),
                 },
             ],
             is_custom: false,
@@ -284,6 +434,16 @@ pub fn resolve_installed_entry(models_root: &Path, model: &CatalogModel) -> Opti
     } else {
         None
     }
+}
+
+pub fn resolve_role_file(models_root: &Path, model: &CatalogModel, role: &str) -> Option<PathBuf> {
+    let dir = model_dir(models_root, &model.id);
+    model
+        .files
+        .iter()
+        .find(|f| f.role.as_deref() == Some(role))
+        .map(|f| dir.join(&f.filename))
+        .filter(|p| p.exists())
 }
 
 pub fn build_catalog_view(
@@ -351,7 +511,11 @@ mod tests {
             assert!(!m.files.is_empty(), "model {} has no files", m.id);
             for f in &m.files {
                 assert!(f.url.starts_with("https://huggingface.co/"));
-                assert!(f.filename.ends_with(".gguf"));
+                assert!(
+                    f.filename.ends_with(".gguf") || f.filename.ends_with(".safetensors"),
+                    "unexpected model file extension: {}",
+                    f.filename
+                );
             }
         }
     }

@@ -5,12 +5,14 @@ import {
   FolderOpen,
   FolderPlus,
   HardDrive,
+  Image as ImageIcon,
   Link2,
   Loader2,
   Play,
   RefreshCw,
   Square,
   Trash2,
+  Volume2,
   X,
 } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -19,6 +21,7 @@ import { formatBytes, formatGbFromMb, formatSpeed } from "../lib/api";
 import type {
   DownloadProgressEvent,
   HardwareProfile,
+  ImageRuntimeInfo,
   ModelCatalogEntry,
   ModelFit,
   RuntimeInfo,
@@ -33,17 +36,23 @@ interface ModelsViewProps {
   checkingRuntimeUpdate: boolean;
   runtimeProgress: RuntimeProgressEvent | null;
   installingRuntime: boolean;
+  imageRuntime: ImageRuntimeInfo | null;
+  imageRuntimeProgress: RuntimeProgressEvent | null;
+  installingImageRuntime: boolean;
   models: ModelCatalogEntry[];
   downloads: Record<string, DownloadProgressEvent>;
   loadingModelId: string | null;
   errorBanner: string | null;
   onInstallRuntime: () => void;
+  onInstallImageRuntime: () => void;
   onCheckRuntimeUpdate: () => void;
   onDownloadModel: (modelId: string) => void;
   onCancelDownload: (modelId: string) => void;
   onDeleteModel: (modelId: string) => void;
   onLoadModel: (modelId: string) => void;
   onUnloadModel: () => void;
+  onOpenImageTab: () => void;
+  onOpenSpeechTab: () => void;
   onImportLocal: (path: string) => void;
   onAddCustomHf: (name: string, url: string) => Promise<void>;
   onOpenModelsFolder: () => void;
@@ -91,30 +100,40 @@ export function ModelsView({
   checkingRuntimeUpdate,
   runtimeProgress,
   installingRuntime,
+  imageRuntime,
+  imageRuntimeProgress,
+  installingImageRuntime,
   models,
   downloads,
   loadingModelId,
   errorBanner,
   onInstallRuntime,
+  onInstallImageRuntime,
   onCheckRuntimeUpdate,
   onDownloadModel,
   onCancelDownload,
   onDeleteModel,
   onLoadModel,
   onUnloadModel,
+  onOpenImageTab,
+  onOpenSpeechTab,
   onImportLocal,
   onAddCustomHf,
   onOpenModelsFolder,
   onRevealModel,
 }: ModelsViewProps) {
-  const [filter, setFilter] = useState<"all" | "recommended" | "installed">("all");
+  const [filter, setFilter] = useState<
+    "all" | "chat" | "image" | "speech" | "installed"
+  >("all");
   const [showCustomModal, setShowCustomModal] = useState(false);
   const [customName, setCustomName] = useState("");
   const [customUrl, setCustomUrl] = useState("");
   const [customError, setCustomError] = useState<string | null>(null);
 
   const visibleModels = models.filter((m) => {
-    if (filter === "recommended") return m.recommended || m.fit === "optimal" || m.fit === "hybrid";
+    if (filter === "chat") return m.capability === "chat";
+    if (filter === "image") return m.capability === "image";
+    if (filter === "speech") return m.capability === "speech";
     if (filter === "installed") return m.installed;
     return true;
   });
@@ -310,15 +329,84 @@ export function ModelsView({
           </div>
         </div>
 
+        {/* Image Engine Card */}
+        <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-4 dark:border-neutral-800 dark:bg-neutral-900/60">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+              <ImageIcon className="h-4 w-4 text-neutral-500" />
+              Local Image Engine (stable-diffusion.cpp)
+            </div>
+            {imageRuntime?.installed && (
+              <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <CheckCircle2 className="h-3 w-3" />
+                {imageRuntime.version ?? "Ready"} · {imageRuntime.backend?.toUpperCase()}
+              </span>
+            )}
+          </div>
+          {installingImageRuntime && imageRuntimeProgress ? (
+            <div className="mt-3 space-y-1.5">
+              <div className="flex items-center justify-between text-xs text-neutral-600 dark:text-neutral-400">
+                <span className="truncate">{imageRuntimeProgress.message}</span>
+                {imageRuntimeProgress.percent != null && (
+                  <span>{Math.round(imageRuntimeProgress.percent)}%</span>
+                )}
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
+                <div
+                  className="h-full rounded-full bg-neutral-900 transition-all dark:bg-neutral-100"
+                  style={{ width: `${imageRuntimeProgress.percent ?? 15}%` }}
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="mt-2 flex items-center justify-between gap-3">
+              <p className="text-xs text-neutral-500">
+                {imageRuntime?.installed
+                  ? "MIT-licensed C/C++ diffusion engine for Z-Image-Turbo and GGUF image models."
+                  : "Optional engine required only for local Image Generation (Z-Image-Turbo)."}
+              </p>
+              <button
+                onClick={onInstallImageRuntime}
+                disabled={installingImageRuntime}
+                className={`flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition disabled:opacity-50 ${
+                  imageRuntime?.installed
+                    ? "border border-neutral-200 text-neutral-600 hover:bg-neutral-100 dark:border-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                    : "bg-neutral-900 text-white hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-neutral-200"
+                }`}
+              >
+                {imageRuntime?.installed ? (
+                  <>
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Update
+                  </>
+                ) : (
+                  <>
+                    <Download className="h-3.5 w-3.5" />
+                    Install Image Engine
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+        </div>
+
         {/* Filter Tabs */}
         <div className="flex items-center justify-between border-b border-neutral-200 pb-2 dark:border-neutral-800">
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1">
             {(
               [
                 { id: "all", label: `All (${models.length})` },
                 {
-                  id: "recommended",
-                  label: `Fits This Device (${models.filter((m) => m.fit === "optimal" || m.fit === "hybrid").length})`,
+                  id: "chat",
+                  label: `Chat & Code (${models.filter((m) => m.capability === "chat").length})`,
+                },
+                {
+                  id: "image",
+                  label: `Image (${models.filter((m) => m.capability === "image").length})`,
+                },
+                {
+                  id: "speech",
+                  label: `Speech (${models.filter((m) => m.capability === "speech").length})`,
                 },
                 {
                   id: "installed",
@@ -369,6 +457,11 @@ export function ModelsView({
                       <span className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-[11px] text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
                         {model.quantization}
                       </span>
+                      {model.capability !== "chat" && (
+                        <span className="rounded-full border border-neutral-200 bg-neutral-100 px-2 py-0.5 text-[10px] font-medium uppercase text-neutral-700 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+                          {model.capability}
+                        </span>
+                      )}
                       <span
                         className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${fitBadge.className}`}
                       >
@@ -415,7 +508,23 @@ export function ModelsView({
                   <div className="flex shrink-0 items-center gap-2">
                     {model.installed ? (
                       <>
-                        {isActive ? (
+                        {model.capability === "image" ? (
+                          <button
+                            onClick={onOpenImageTab}
+                            className="flex items-center gap-1.5 rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-neutral-200"
+                          >
+                            <ImageIcon className="h-3.5 w-3.5" />
+                            Open Image
+                          </button>
+                        ) : model.capability === "speech" ? (
+                          <button
+                            onClick={onOpenSpeechTab}
+                            className="flex items-center gap-1.5 rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-neutral-200"
+                          >
+                            <Volume2 className="h-3.5 w-3.5" />
+                            Open Speech
+                          </button>
+                        ) : isActive ? (
                           <button
                             onClick={onUnloadModel}
                             className="flex items-center gap-1.5 rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-800"

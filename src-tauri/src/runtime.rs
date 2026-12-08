@@ -105,6 +105,23 @@ impl RuntimeManager {
         find_llama_server_binary(&self.runtime_dir)
     }
 
+    pub fn tts_binary_path(&self) -> Option<PathBuf> {
+        let target_name = if cfg!(target_os = "windows") {
+            "llama-tts.exe"
+        } else {
+            "llama-tts"
+        };
+        if let Some(server) = self.binary_path()
+            && let Some(parent) = server.parent()
+        {
+            let sibling = parent.join(target_name);
+            if sibling.exists() {
+                return Some(sibling);
+            }
+        }
+        find_file_recursive(&self.runtime_dir, target_name)
+    }
+
     pub fn status(&self) -> RuntimeInfo {
         let meta = self.read_metadata();
         let bin = self.binary_path();
@@ -171,7 +188,11 @@ impl RuntimeManager {
         };
 
         let client = reqwest::Client::builder()
-            .user_agent("Maguna/0.1.0 (Helvety by Rubin)")
+            .user_agent(concat!(
+                "Maguna/",
+                env!("CARGO_PKG_VERSION"),
+                " (Helvety by Rubin)"
+            ))
             .timeout(Duration::from_secs(8))
             .build()
             .map_err(|e| format!("Failed to create HTTP client: {e}"))?;
@@ -238,7 +259,11 @@ impl RuntimeManager {
         );
 
         let client = reqwest::Client::builder()
-            .user_agent("Maguna/0.1.0 (Helvety by Rubin)")
+            .user_agent(concat!(
+                "Maguna/",
+                env!("CARGO_PKG_VERSION"),
+                " (Helvety by Rubin)"
+            ))
             .build()
             .map_err(|e| format!("Failed to create HTTP client: {e}"))?;
 
@@ -343,10 +368,18 @@ impl RuntimeManager {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            if let Ok(meta) = fs::metadata(&server_bin) {
-                let mut perms = meta.permissions();
-                perms.set_mode(0o755);
-                let _ = fs::set_permissions(&server_bin, perms);
+            for bin in [
+                Some(server_bin.clone()),
+                find_file_recursive(&bin_dir, "llama-tts"),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                if let Ok(meta) = fs::metadata(&bin) {
+                    let mut perms = meta.permissions();
+                    perms.set_mode(0o755);
+                    let _ = fs::set_permissions(&bin, perms);
+                }
             }
         }
 
@@ -619,7 +652,7 @@ fn select_release_assets<'a>(
     }
 }
 
-fn extract_archive(archive_path: &Path, dest_dir: &Path) -> Result<(), String> {
+pub(crate) fn extract_archive(archive_path: &Path, dest_dir: &Path) -> Result<(), String> {
     let name = archive_path
         .file_name()
         .and_then(|s| s.to_str())
@@ -673,7 +706,7 @@ fn find_llama_server_binary(dir: &Path) -> Option<PathBuf> {
     find_file_recursive(dir, target_name)
 }
 
-fn find_file_recursive(dir: &Path, filename: &str) -> Option<PathBuf> {
+pub(crate) fn find_file_recursive(dir: &Path, filename: &str) -> Option<PathBuf> {
     let entries = fs::read_dir(dir).ok()?;
     for entry in entries.flatten() {
         let path = entry.path();

@@ -101,7 +101,9 @@ export function ChatView({
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const installedModels = models.filter((m) => m.installed);
+  const installedModels = models.filter(
+    (m) => m.installed && m.capability === "chat"
+  );
   const isReady = Boolean(runtime?.running && runtime.activeModelId);
   const preset: TaskPreset = conversation?.preset ?? "chat";
   const targetLang = conversation?.targetLanguage ?? "English";
