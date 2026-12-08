@@ -171,17 +171,48 @@ async fn download_model_files(
         }
 
         let part_path = dir.join(format!("{}.part", file_spec.filename));
-        let existing_len = fs::metadata(&part_path).map(|m| m.len()).unwrap_or(0);
+        let mut existing_len = fs::metadata(&part_path).map(|m| m.len()).unwrap_or(0);
+
+        let initial_done = prior_completed_bytes + existing_len;
+        let initial_pct = if grand_total > 0 {
+            ((initial_done as f64 / grand_total as f64) * 100.0).min(99.9)
+        } else {
+            0.0
+        };
+        let _ = app.emit(
+            "download:progress",
+            DownloadProgressEvent {
+                model_id: model.id.clone(),
+                file_index: idx + 1,
+                total_files,
+                filename: file_spec.filename.clone(),
+                downloaded_bytes: initial_done,
+                total_bytes: grand_total,
+                percent: initial_pct,
+                speed_bytes_per_sec: 0.0,
+                status: "downloading".to_string(),
+                error: None,
+            },
+        );
 
         let mut req = client.get(&file_spec.url);
         if existing_len > 0 {
             req = req.header(reqwest::header::RANGE, format!("bytes={existing_len}-"));
         }
 
-        let resp = req
+        let mut resp = req
             .send()
             .await
             .map_err(|e| format!("Network error downloading {}: {e}", file_spec.filename))?;
+
+        if resp.status() == reqwest::StatusCode::RANGE_NOT_SATISFIABLE && existing_len > 0 {
+            let _ = fs::remove_file(&part_path);
+            existing_len = 0;
+            resp =
+                client.get(&file_spec.url).send().await.map_err(|e| {
+                    format!("Network error downloading {}: {e}", file_spec.filename)
+                })?;
+        }
 
         let status = resp.status();
         let (mut file, mut file_downloaded, file_total) =

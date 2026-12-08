@@ -325,7 +325,7 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
                 },
                 ModelFileSpec {
                     filename: "ae.safetensors".into(),
-                    url: hf_url("black-forest-labs/FLUX.1-schnell", "ae.safetensors"),
+                    url: hf_url("Comfy-Org/z_image_turbo", "split_files/vae/ae.safetensors"),
                     size_bytes: 335_304_388,
                     role: Some("vae".into()),
                 },

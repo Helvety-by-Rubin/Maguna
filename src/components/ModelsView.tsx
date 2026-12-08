@@ -163,40 +163,14 @@ export function ModelsView({
   return (
     <div className="flex h-full flex-1 flex-col overflow-y-auto bg-white dark:bg-neutral-950">
       <div className="mx-auto w-full max-w-4xl space-y-6 px-6 py-6">
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-lg font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
-              Model Library
-            </h1>
-            <p className="text-xs text-neutral-500">
-              Download open-weight GGUF models directly from Hugging Face or import local weights.
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={onOpenModelsFolder}
-              title="Open the local models folder in Explorer / Finder"
-              className="flex items-center gap-1.5 rounded-md border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 transition hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
-            >
-              <FolderOpen className="h-3.5 w-3.5" />
-              Models Folder
-            </button>
-            <button
-              onClick={() => void handleBrowseLocal()}
-              className="flex items-center gap-1.5 rounded-md border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 transition hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
-            >
-              <FolderPlus className="h-3.5 w-3.5" />
-              Import .gguf
-            </button>
-            <button
-              onClick={() => setShowCustomModal(true)}
-              className="flex items-center gap-1.5 rounded-md border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 transition hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
-            >
-              <Link2 className="h-3.5 w-3.5" />
-              Add HF URL
-            </button>
-          </div>
+        {/* Page Header */}
+        <div>
+          <h1 className="text-lg font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+            Models &amp; Engines
+          </h1>
+          <p className="text-xs text-neutral-500">
+            Manage local inference engines and download open-weight GGUF models or import local weights.
+          </p>
         </div>
 
         {errorBanner && (
@@ -205,232 +179,300 @@ export function ModelsView({
           </div>
         )}
 
-        {/* Hardware + Runtime Cards */}
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {/* Hardware Card */}
-          <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-4 dark:border-neutral-800 dark:bg-neutral-900/60">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+        {/* Device Info */}
+        <section className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-neutral-50/70 px-4 py-3 dark:border-neutral-800 dark:bg-neutral-900/60">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              <div className="flex items-center gap-2 font-semibold text-neutral-900 dark:text-neutral-100">
                 <Cpu className="h-4 w-4 text-neutral-500" />
                 This Device
               </div>
-              {hardware && (
-                <span className="rounded-full border border-neutral-200 bg-white px-2 py-0.5 text-[10px] font-medium uppercase text-neutral-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
-                  {hardware.recommendedTier} tier
-                </span>
+              {hardware ? (
+                <>
+                  <span className="hidden text-neutral-300 sm:inline dark:text-neutral-700">
+                    |
+                  </span>
+                  <span className="font-medium text-neutral-900 dark:text-neutral-100">
+                    {hardware.gpuName ?? "CPU-only mode"}
+                    {hardware.gpuVramMb
+                      ? ` · ${formatGbFromMb(hardware.gpuVramMb)}${hardware.unifiedMemory ? " Unified" : " VRAM"}`
+                      : ""}
+                  </span>
+                  <span className="text-neutral-500 dark:text-neutral-400">
+                    {formatGbFromMb(hardware.totalRamMb)} RAM · {hardware.cpuCores} cores ·{" "}
+                    {hardware.os}/{hardware.arch}
+                  </span>
+                </>
+              ) : (
+                <span className="text-neutral-400">Detecting hardware…</span>
               )}
             </div>
-            {hardware ? (
-              <div className="mt-2.5 space-y-1 text-xs text-neutral-600 dark:text-neutral-400">
-                <div className="font-medium text-neutral-900 dark:text-neutral-100">
-                  {hardware.gpuName ?? "CPU-only mode"}
-                  {hardware.gpuVramMb
-                    ? ` · ${formatGbFromMb(hardware.gpuVramMb)}${hardware.unifiedMemory ? " Unified" : " VRAM"}`
-                    : ""}
-                </div>
-                <div>
-                  {formatGbFromMb(hardware.totalRamMb)} RAM · {hardware.cpuCores} cores ·{" "}
-                  {hardware.os}/{hardware.arch}
-                </div>
-              </div>
-            ) : (
-              <div className="mt-2 text-xs text-neutral-400">Detecting hardware…</div>
-            )}
-          </div>
-
-          {/* Local Engine Card */}
-          <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-4 dark:border-neutral-800 dark:bg-neutral-900/60">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-semibold text-neutral-900 dark:text-neutral-100">
-                <HardDrive className="h-4 w-4 text-neutral-500" />
-                Local Inference Engine (llama.cpp)
-              </div>
-              {runtime?.installed && (
-                <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                  <CheckCircle2 className="h-3 w-3" />
-                  {runtime.version ?? "Ready"} · {runtime.backend?.toUpperCase()}
-                </span>
-              )}
-            </div>
-
-            {installingRuntime && runtimeProgress ? (
-              <div className="mt-3 space-y-1.5">
-                <div className="flex items-center justify-between text-xs text-neutral-600 dark:text-neutral-400">
-                  <span className="truncate">{runtimeProgress.message}</span>
-                  {runtimeProgress.percent != null && (
-                    <span>{Math.round(runtimeProgress.percent)}%</span>
-                  )}
-                </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
-                  <div
-                    className="h-full rounded-full bg-neutral-900 transition-all dark:bg-neutral-100"
-                    style={{ width: `${runtimeProgress.percent ?? 15}%` }}
-                  />
-                </div>
-              </div>
-            ) : (
-              <div className="mt-2.5 flex items-center justify-between gap-3">
-                <p className="text-xs text-neutral-500">
-                  {!runtime?.installed
-                    ? `Auto-fetches the ${hardware?.recommendedBackend.toUpperCase() ?? ""} binary for your OS.`
-                    : runtimeUpdate?.backendChanged
-                      ? `Settings changed to ${runtimeUpdate.targetBackend.toUpperCase()}. Switch engine binary to apply.`
-                      : runtimeUpdate?.updateAvailable
-                        ? `New release ${runtimeUpdate.latestVersion} is available (replaces current binary).`
-                        : "Runs GGUF models completely offline on your hardware."}
-                </p>
-                {!runtime?.installed ? (
-                  <button
-                    onClick={onInstallRuntime}
-                    disabled={installingRuntime}
-                    className="flex shrink-0 items-center gap-1.5 rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-neutral-800 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-neutral-200"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    Install Engine
-                  </button>
-                ) : runtimeUpdate?.updateAvailable ? (
-                  <button
-                    onClick={onInstallRuntime}
-                    disabled={installingRuntime}
-                    className="flex shrink-0 items-center gap-1.5 rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-neutral-800 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-neutral-200"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    {runtimeUpdate.backendChanged
-                      ? `Switch to ${runtimeUpdate.targetBackend.toUpperCase()}`
-                      : `Update (${runtimeUpdate.latestVersion})`}
-                  </button>
-                ) : (
-                  <button
-                    onClick={onCheckRuntimeUpdate}
-                    disabled={checkingRuntimeUpdate}
-                    title="Check GitHub for newer llama.cpp release"
-                    className="flex shrink-0 items-center gap-1.5 rounded-md border border-neutral-200 px-2.5 py-1.5 text-xs font-medium text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-800 disabled:opacity-50 dark:border-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-                  >
-                    {checkingRuntimeUpdate ? (
-                      <>
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                        Checking…
-                      </>
-                    ) : runtimeUpdate ? (
-                      <>
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                        Up to date
-                      </>
-                    ) : (
-                      <>
-                        <RefreshCw className="h-3 w-3" />
-                        Check updates
-                      </>
-                    )}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Image Engine Card */}
-        <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-4 dark:border-neutral-800 dark:bg-neutral-900/60">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-semibold text-neutral-900 dark:text-neutral-100">
-              <ImageIcon className="h-4 w-4 text-neutral-500" />
-              Local Image Engine (stable-diffusion.cpp)
-            </div>
-            {imageRuntime?.installed && (
-              <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                <CheckCircle2 className="h-3 w-3" />
-                {imageRuntime.version ?? "Ready"} · {imageRuntime.backend?.toUpperCase()}
+            {hardware && (
+              <span className="rounded-full border border-neutral-200 bg-white px-2.5 py-0.5 text-[10px] font-medium uppercase text-neutral-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+                {hardware.recommendedTier} tier
               </span>
             )}
           </div>
-          {installingImageRuntime && imageRuntimeProgress ? (
-            <div className="mt-3 space-y-1.5">
-              <div className="flex items-center justify-between text-xs text-neutral-600 dark:text-neutral-400">
-                <span className="truncate">{imageRuntimeProgress.message}</span>
-                {imageRuntimeProgress.percent != null && (
-                  <span>{Math.round(imageRuntimeProgress.percent)}%</span>
-                )}
-              </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
-                <div
-                  className="h-full rounded-full bg-neutral-900 transition-all dark:bg-neutral-100"
-                  style={{ width: `${imageRuntimeProgress.percent ?? 15}%` }}
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="mt-2 flex items-center justify-between gap-3">
-              <p className="text-xs text-neutral-500">
-                {imageRuntime?.installed
-                  ? "MIT-licensed C/C++ diffusion engine for Z-Image-Turbo and GGUF image models."
-                  : "Optional engine required only for local Image Generation (Z-Image-Turbo)."}
-              </p>
-              <button
-                onClick={onInstallImageRuntime}
-                disabled={installingImageRuntime}
-                className={`flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition disabled:opacity-50 ${
-                  imageRuntime?.installed
-                    ? "border border-neutral-200 text-neutral-600 hover:bg-neutral-100 dark:border-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-800"
-                    : "bg-neutral-900 text-white hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-neutral-200"
-                }`}
-              >
-                {imageRuntime?.installed ? (
-                  <>
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    Update
-                  </>
-                ) : (
-                  <>
-                    <Download className="h-3.5 w-3.5" />
-                    Install Image Engine
-                  </>
-                )}
-              </button>
-            </div>
-          )}
-        </div>
+        </section>
 
-        {/* Filter Tabs */}
-        <div className="flex items-center justify-between border-b border-neutral-200 pb-2 dark:border-neutral-800">
-          <div className="flex flex-wrap gap-1">
-            {(
-              [
-                { id: "all", label: `All (${models.length})` },
-                {
-                  id: "chat",
-                  label: `Chat & Code (${models.filter((m) => m.capability === "chat").length})`,
-                },
-                {
-                  id: "image",
-                  label: `Image (${models.filter((m) => m.capability === "image").length})`,
-                },
-                {
-                  id: "speech",
-                  label: `Speech (${models.filter((m) => m.capability === "speech").length})`,
-                },
-                {
-                  id: "installed",
-                  label: `Installed (${models.filter((m) => m.installed).length})`,
-                },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setFilter(tab.id)}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                  filter === tab.id
-                    ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-950"
-                    : "text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-900 dark:hover:text-neutral-100"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+        {/* Local Engines */}
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+              Local Engines
+            </h2>
           </div>
-        </div>
 
-        {/* Model Cards */}
-        <div className="space-y-3 pb-6">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {/* Inference Engine Card (llama.cpp) */}
+            <div className="flex flex-col justify-between gap-3 rounded-xl border border-neutral-200 bg-neutral-50/70 p-4 dark:border-neutral-800 dark:bg-neutral-900/60">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+                    <HardDrive className="h-4 w-4 text-neutral-500" />
+                    <span>Inference Engine</span>
+                    <span className="rounded bg-neutral-200/70 px-1.5 py-0.5 font-mono text-[10px] font-normal text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400">
+                      llama.cpp
+                    </span>
+                  </div>
+                  {runtime?.installed && (
+                    <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                      <CheckCircle2 className="h-3 w-3" />
+                      {runtime.version ?? "Ready"} · {runtime.backend?.toUpperCase()}
+                    </span>
+                  )}
+                </div>
+
+                {!(installingRuntime && runtimeProgress) && (
+                  <p className="text-xs leading-relaxed text-neutral-500">
+                    {!runtime?.installed
+                      ? `Auto-fetches the ${hardware?.recommendedBackend.toUpperCase() ?? ""} binary for Chat, Code, and Speech (TTS) models.`
+                      : runtimeUpdate?.backendChanged
+                        ? `Settings changed to ${runtimeUpdate.targetBackend.toUpperCase()}. Switch engine binary to apply.`
+                        : runtimeUpdate?.updateAvailable
+                          ? `New release ${runtimeUpdate.latestVersion} is available (replaces current binary).`
+                          : "Powers Chat, Code, and Speech (TTS) models offline on your hardware."}
+                  </p>
+                )}
+              </div>
+
+              {installingRuntime && runtimeProgress ? (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs text-neutral-600 dark:text-neutral-400">
+                    <span className="truncate">{runtimeProgress.message}</span>
+                    {runtimeProgress.percent != null && (
+                      <span>{Math.round(runtimeProgress.percent)}%</span>
+                    )}
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
+                    <div
+                      className="h-full rounded-full bg-neutral-900 transition-all dark:bg-neutral-100"
+                      style={{ width: `${runtimeProgress.percent ?? 15}%` }}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="text-[11px] text-neutral-400 dark:text-neutral-500">
+                    Chat · Code · Speech
+                  </span>
+                  {!runtime?.installed ? (
+                    <button
+                      onClick={onInstallRuntime}
+                      disabled={installingRuntime}
+                      className="flex shrink-0 items-center gap-1.5 rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-neutral-800 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-neutral-200"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Install Engine
+                    </button>
+                  ) : runtimeUpdate?.updateAvailable ? (
+                    <button
+                      onClick={onInstallRuntime}
+                      disabled={installingRuntime}
+                      className="flex shrink-0 items-center gap-1.5 rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-neutral-800 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-neutral-200"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      {runtimeUpdate.backendChanged
+                        ? `Switch to ${runtimeUpdate.targetBackend.toUpperCase()}`
+                        : `Update (${runtimeUpdate.latestVersion})`}
+                    </button>
+                  ) : (
+                    <button
+                      onClick={onCheckRuntimeUpdate}
+                      disabled={checkingRuntimeUpdate}
+                      title="Check GitHub for newer llama.cpp release"
+                      className="flex shrink-0 items-center gap-1.5 rounded-md border border-neutral-200 px-2.5 py-1.5 text-xs font-medium text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-800 disabled:opacity-50 dark:border-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+                    >
+                      {checkingRuntimeUpdate ? (
+                        <>
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          Checking…
+                        </>
+                      ) : runtimeUpdate ? (
+                        <>
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                          Up to date
+                        </>
+                      ) : (
+                        <>
+                          <RefreshCw className="h-3 w-3" />
+                          Check updates
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Image Engine Card (stable-diffusion.cpp) */}
+            <div className="flex flex-col justify-between gap-3 rounded-xl border border-neutral-200 bg-neutral-50/70 p-4 dark:border-neutral-800 dark:bg-neutral-900/60">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+                    <ImageIcon className="h-4 w-4 text-neutral-500" />
+                    <span>Image Engine</span>
+                    <span className="rounded bg-neutral-200/70 px-1.5 py-0.5 font-mono text-[10px] font-normal text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400">
+                      stable-diffusion.cpp
+                    </span>
+                  </div>
+                  {imageRuntime?.installed && (
+                    <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                      <CheckCircle2 className="h-3 w-3" />
+                      {imageRuntime.version ?? "Ready"} · {imageRuntime.backend?.toUpperCase()}
+                    </span>
+                  )}
+                </div>
+
+                {!(installingImageRuntime && imageRuntimeProgress) && (
+                  <p className="text-xs leading-relaxed text-neutral-500">
+                    {imageRuntime?.installed
+                      ? "MIT-licensed C/C++ diffusion engine for Z-Image-Turbo and GGUF image models."
+                      : "Optional engine required only for local Image Generation (Z-Image-Turbo)."}
+                  </p>
+                )}
+              </div>
+
+              {installingImageRuntime && imageRuntimeProgress ? (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs text-neutral-600 dark:text-neutral-400">
+                    <span className="truncate">{imageRuntimeProgress.message}</span>
+                    {imageRuntimeProgress.percent != null && (
+                      <span>{Math.round(imageRuntimeProgress.percent)}%</span>
+                    )}
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
+                    <div
+                      className="h-full rounded-full bg-neutral-900 transition-all dark:bg-neutral-100"
+                      style={{ width: `${imageRuntimeProgress.percent ?? 15}%` }}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="text-[11px] text-neutral-400 dark:text-neutral-500">
+                    Image Generation
+                  </span>
+                  <button
+                    onClick={onInstallImageRuntime}
+                    disabled={installingImageRuntime}
+                    className={`flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition disabled:opacity-50 ${
+                      imageRuntime?.installed
+                        ? "border border-neutral-200 text-neutral-600 hover:bg-neutral-100 dark:border-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                        : "bg-neutral-900 text-white hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-neutral-200"
+                    }`}
+                  >
+                    {imageRuntime?.installed ? (
+                      <>
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        Update
+                      </>
+                    ) : (
+                      <>
+                        <Download className="h-3.5 w-3.5" />
+                        Install Image Engine
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Model Library Section */}
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+              Model Library
+            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={onOpenModelsFolder}
+                title="Open the local models folder in Explorer / Finder"
+                className="flex items-center gap-1.5 rounded-md border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 transition hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+              >
+                <FolderOpen className="h-3.5 w-3.5" />
+                Models Folder
+              </button>
+              <button
+                onClick={() => void handleBrowseLocal()}
+                className="flex items-center gap-1.5 rounded-md border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 transition hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+              >
+                <FolderPlus className="h-3.5 w-3.5" />
+                Import .gguf
+              </button>
+              <button
+                onClick={() => setShowCustomModal(true)}
+                className="flex items-center gap-1.5 rounded-md border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 transition hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+              >
+                <Link2 className="h-3.5 w-3.5" />
+                Add HF URL
+              </button>
+            </div>
+          </div>
+
+          {/* Filter Tabs */}
+          <div className="flex items-center justify-between border-b border-neutral-200 pb-2 dark:border-neutral-800">
+            <div className="flex flex-wrap gap-1">
+              {(
+                [
+                  { id: "all", label: `All (${models.length})` },
+                  {
+                    id: "chat",
+                    label: `Chat & Code (${models.filter((m) => m.capability === "chat").length})`,
+                  },
+                  {
+                    id: "image",
+                    label: `Image (${models.filter((m) => m.capability === "image").length})`,
+                  },
+                  {
+                    id: "speech",
+                    label: `Speech (${models.filter((m) => m.capability === "speech").length})`,
+                  },
+                  {
+                    id: "installed",
+                    label: `Installed (${models.filter((m) => m.installed).length})`,
+                  },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => setFilter(tab.id)}
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                    filter === tab.id
+                      ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-950"
+                      : "text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-900 dark:hover:text-neutral-100"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Model Cards */}
+          <div className="space-y-3 pb-6">
           {visibleModels.map((model) => {
             const dl = downloads[model.id];
             const isDownloading = dl?.status === "downloading";
@@ -484,6 +526,15 @@ export function ModelsView({
                     </p>
 
                     <div className="flex flex-wrap items-center gap-3 pt-0.5 text-[11px] text-neutral-500">
+                      <span>
+                        Engine:{" "}
+                        <span className="font-mono">
+                          {model.capability === "image"
+                            ? "stable-diffusion.cpp"
+                            : "llama.cpp"}
+                        </span>
+                      </span>
+                      <span>·</span>
                       {model.releaseDate && (
                         <>
                           <span>Released {formatReleaseDate(model.releaseDate)}</span>
@@ -586,7 +637,7 @@ export function ModelsView({
                         className="flex items-center gap-1.5 rounded-md border border-neutral-900 bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-neutral-800 dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-neutral-200"
                       >
                         <Download className="h-3.5 w-3.5" />
-                        Download
+                        {dl?.status === "error" ? "Retry" : "Download"}
                       </button>
                     )}
                   </div>
@@ -623,7 +674,8 @@ export function ModelsView({
               </div>
             );
           })}
-        </div>
+          </div>
+        </section>
       </div>
 
       {/* Add Custom Hugging Face URL Modal */}

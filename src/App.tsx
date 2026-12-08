@@ -353,6 +353,12 @@ export default function App() {
 
   const handleDownloadModel = async (modelId: string) => {
     setModelsError(null);
+    setDownloads((prev) => {
+      if (prev[modelId]?.status !== "error") return prev;
+      const next = { ...prev };
+      delete next[modelId];
+      return next;
+    });
     try {
       await api.downloadModel(modelId);
     } catch (err) {
