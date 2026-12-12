@@ -1,6 +1,6 @@
 [package]
 name = "maguna"
-version = "0.2.1"
+version = "0.2.2"
 description = "Maguna — lightweight local AI harness for open-weight models"
 authors = ["Helvety by Rubin"]
 edition = "2024"
