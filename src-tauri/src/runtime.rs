@@ -722,3 +722,33 @@ pub(crate) fn find_file_recursive(dir: &Path, filename: &str) -> Option<PathBuf>
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
+
+    #[test]
+    fn extract_archive_unpacks_zip_and_skips_escaping_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let archive_path = dir.path().join("runtime.zip");
+        let payload = "llama".repeat(1000);
+        let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+
+        let mut writer = ZipWriter::new(fs::File::create(&archive_path).unwrap());
+        for name in ["bin/llama-server.exe", "../escaped.txt"] {
+            writer.start_file(name, options).unwrap();
+            writer.write_all(payload.as_bytes()).unwrap();
+        }
+        writer.finish().unwrap();
+
+        let dest = dir.path().join("out");
+        fs::create_dir_all(&dest).unwrap();
+        extract_archive(&archive_path, &dest).unwrap();
+
+        let extracted = find_file_recursive(&dest, "llama-server.exe").unwrap();
+        assert_eq!(fs::read_to_string(extracted).unwrap(), payload);
+        assert!(!dir.path().join("escaped.txt").exists());
+    }
+}

@@ -769,7 +769,7 @@ pub fn run() {
             let models_root = app_data_dir.join("models");
             let _ = fs::create_dir_all(&models_root);
 
-            let hw = detect_hardware();
+            let hw = detect_hardware()?;
             let runtime = Arc::new(RuntimeManager::new(&app_data_dir));
             let image_gen = Arc::new(ImageGenManager::new(&app_data_dir));
             let speech = Arc::new(SpeechManager::new(&app_data_dir));

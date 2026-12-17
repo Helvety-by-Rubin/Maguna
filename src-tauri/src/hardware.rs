@@ -53,8 +53,9 @@ pub enum ModelFit {
     TooLarge,
 }
 
-pub fn detect_hardware() -> HardwareProfile {
-    let mut sys = System::new_all();
+pub fn detect_hardware() -> Result<HardwareProfile, String> {
+    let mut sys =
+        System::new_all().map_err(|e| format!("Failed to read system information: {e}"))?;
     sys.refresh_memory();
     sys.refresh_cpu_all();
 
@@ -76,7 +77,7 @@ pub fn detect_hardware() -> HardwareProfile {
     let recommended_tier = compute_tier(total_ram_mb, gpu_vram_mb, unified_memory);
     let recommended_backend = compute_recommended_backend(&os, &arch, gpu_vendor);
 
-    HardwareProfile {
+    Ok(HardwareProfile {
         os,
         arch,
         cpu_brand,
@@ -89,7 +90,7 @@ pub fn detect_hardware() -> HardwareProfile {
         unified_memory,
         recommended_tier,
         recommended_backend,
-    }
+    })
 }
 
 fn detect_gpu(
