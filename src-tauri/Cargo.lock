@@ -2020,6 +2020,7 @@ dependencies = [
  "chrono",
  "flate2",
  "futures-util",
+ "libc",
  "log",
  "parking_lot 0.13.0",
  "reqwest",

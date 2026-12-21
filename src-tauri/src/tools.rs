@@ -723,23 +723,24 @@ async fn kill_process_tree(pid: Option<u32>) {
         return;
     };
     #[cfg(target_os = "windows")]
-    let mut cmd = {
-        let mut c = tokio::process::Command::new("taskkill");
-        c.args(["/PID", &pid.to_string(), "/T", "/F"]);
-        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-        c
-    };
-    #[cfg(not(target_os = "windows"))]
-    let mut cmd = {
-        let mut c = tokio::process::Command::new("kill");
-        c.args(["-KILL", &format!("-{pid}")]); // negative PID targets the process group
-        c
-    };
-    let _ = cmd
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .await;
+    {
+        let _ = tokio::process::Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .await;
+    }
+    // Call killpg directly: the procps `kill` program misreads negative PIDs and can signal every
+    // process of the user.
+    #[cfg(unix)]
+    if let Ok(group) = libc::pid_t::try_from(pid)
+        && group > 1
+    {
+        // SAFETY: killpg only takes integers. The command was started as leader of its own group.
+        unsafe { libc::killpg(group, libc::SIGKILL) };
+    }
 }
 
 fn truncate_output(s: String) -> String {
