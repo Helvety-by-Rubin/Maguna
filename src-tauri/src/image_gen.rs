@@ -1,16 +1,17 @@
 use crate::catalog::{CatalogModel, ModelCapability, resolve_installed_entry, resolve_role_file};
+use crate::engine_install::{
+    GithubAsset, GithubRelease, activate_staged, bin_dir, recover_interrupted_install, stage_assets,
+};
 use crate::hardware::HardwareProfile;
-use crate::runtime::{RuntimeProgressEvent, extract_archive, find_file_recursive};
+use crate::runtime::{RuntimeProgressEvent, find_file_recursive};
 use chrono::Utc;
-use futures_util::StreamExt;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use tauri::{AppHandle, Emitter};
 use uuid::Uuid;
 
@@ -60,19 +61,6 @@ struct ImageRuntimeMetadata {
     binary_rel_path: String,
 }
 
-#[derive(Debug, Deserialize)]
-struct GithubRelease {
-    tag_name: String,
-    assets: Vec<GithubAsset>,
-}
-
-#[derive(Debug, Deserialize)]
-struct GithubAsset {
-    name: String,
-    browser_download_url: String,
-    size: u64,
-}
-
 pub struct ImageGenManager {
     runtime_dir: PathBuf,
     output_dir: PathBuf,
@@ -85,6 +73,7 @@ impl ImageGenManager {
         let runtime_dir = app_data_dir.join("runtime-sd");
         let output_dir = app_data_dir.join("outputs").join("images");
         let _ = fs::create_dir_all(&runtime_dir);
+        recover_interrupted_install(&runtime_dir);
         let _ = fs::create_dir_all(&output_dir);
         let index_path = output_dir.join("index.json");
         Self {
@@ -111,7 +100,7 @@ impl ImageGenManager {
                 return Some(candidate);
             }
         }
-        find_sd_cli_binary(&self.runtime_dir)
+        find_sd_cli_binary(&bin_dir(&self.runtime_dir))
     }
 
     pub fn status(&self) -> ImageRuntimeInfo {
@@ -229,73 +218,25 @@ impl ImageGenManager {
             return Ok(self.status());
         }
 
-        self.abort();
-
-        let bin_dir = self.runtime_dir.join("bin");
-        if bin_dir.exists() {
-            let _ = fs::remove_dir_all(&bin_dir);
-        }
-        fs::create_dir_all(&bin_dir)
-            .map_err(|e| format!("Failed to prepare image engine folder: {e}"))?;
-
         let total_size: u64 = selected_assets.iter().map(|a| a.size).sum();
-        let mut cumulative_downloaded: u64 = 0;
-
-        for asset in &selected_assets {
-            let archive_path = self.runtime_dir.join(&asset.name);
-            emit_progress(
-                app,
-                "downloading",
-                &format!("Downloading {}...", asset.name),
-                cumulative_downloaded,
-                Some(total_size),
-            );
-
-            let resp = client
-                .get(&asset.browser_download_url)
-                .send()
-                .await
-                .map_err(|e| format!("Download failed for {}: {e}", asset.name))?
-                .error_for_status()
-                .map_err(|e| format!("HTTP error for {}: {e}", asset.name))?;
-
-            let mut file = fs::File::create(&archive_path)
-                .map_err(|e| format!("Failed to create archive file: {e}"))?;
-            let mut stream = resp.bytes_stream();
-            let mut last_emit = Instant::now();
-
-            while let Some(chunk_res) = stream.next().await {
-                let chunk = chunk_res.map_err(|e| format!("Stream error: {e}"))?;
-                io::Write::write_all(&mut file, &chunk).map_err(|e| format!("Write error: {e}"))?;
-                cumulative_downloaded += chunk.len() as u64;
-
-                if last_emit.elapsed() >= Duration::from_millis(120) {
-                    emit_progress(
-                        app,
-                        "downloading",
-                        &format!("Downloading {}...", asset.name),
-                        cumulative_downloaded,
-                        Some(total_size),
-                    );
-                    last_emit = Instant::now();
-                }
-            }
-            drop(file);
-
-            emit_progress(
-                app,
-                "extracting",
-                &format!("Extracting {}...", asset.name),
-                cumulative_downloaded,
-                Some(total_size),
-            );
-
-            extract_archive(&archive_path, &bin_dir)?;
-            let _ = fs::remove_file(&archive_path);
+        let staged_bin = stage_assets(
+            &client,
+            &self.runtime_dir,
+            &selected_assets,
+            &|stage, message, downloaded, total| {
+                emit_progress(app, stage, message, downloaded, total)
+            },
+        )
+        .await?;
+        if find_sd_cli_binary(&staged_bin).is_none() {
+            return Err("Extracted archive does not contain sd-cli binary.".to_string());
         }
 
-        let sd_bin = find_sd_cli_binary(&bin_dir)
-            .ok_or_else(|| "Extracted archive does not contain sd-cli binary.".to_string())?;
+        self.abort();
+        activate_staged(&self.runtime_dir).await?;
+
+        let sd_bin = find_sd_cli_binary(&bin_dir(&self.runtime_dir))
+            .ok_or_else(|| "Installed image engine does not contain sd-cli binary.".to_string())?;
 
         #[cfg(unix)]
         {

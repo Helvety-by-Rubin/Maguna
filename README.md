@@ -10,7 +10,7 @@ Lightweight, model-agnostic desktop harness by [Helvety](https://helvety.com) fo
 - **Hardware-aware model library:** Detects your GPU VRAM, Apple Silicon unified memory, and system RAM to recommend models that fit your machine (from 8 GB Macs to RTX 3080+ and 24 GB+ GPUs).
 - **Open-weight catalog + Hugging Face downloads:** Curated Apache 2.0 / open-weight GGUF models for Chat & Code (Qwen 4 35B-A3B MoE, Qwen 3.5, Gemma 4), Image Generation (Z-Image-Turbo), and Text-to-Speech (Kokoro 82M, Qwen3-TTS 1.7B) with resumable multi-shard downloads, custom Hugging Face URLs, and local `.gguf` import.
 - **Chat, Code, Image & Speech workspaces:** Dedicated Chat/Translate/Q&A/Code modes with `reasoning_effort` control, local image generation with aspect presets and history, and local text-to-speech with preset voices, 10 languages, and optional reference-clip voice cloning.
-- **Scoped local projects:** Attach local folders to a project with explicit approval before tool actions run.
+- **Scoped local projects:** Attach local folders to a project. File tools stay inside those folders, and every write, edit, and command needs your approval. Approved commands are not sandboxed and run with your user permissions.
 
 ## Install
 

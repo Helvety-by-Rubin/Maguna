@@ -1,6 +1,8 @@
+use crate::engine_install::{
+    GithubAsset, GithubRelease, activate_staged, bin_dir, recover_interrupted_install, stage_assets,
+};
 use crate::hardware::HardwareProfile;
 use flate2::read::GzDecoder;
-use futures_util::StreamExt;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -52,19 +54,6 @@ struct RuntimeMetadata {
     binary_rel_path: String,
 }
 
-#[derive(Debug, Deserialize)]
-struct GithubRelease {
-    tag_name: String,
-    assets: Vec<GithubAsset>,
-}
-
-#[derive(Debug, Deserialize)]
-struct GithubAsset {
-    name: String,
-    browser_download_url: String,
-    size: u64,
-}
-
 pub struct RunningServer {
     pub child: Child,
     pub port: u16,
@@ -80,6 +69,7 @@ impl RuntimeManager {
     pub fn new(app_data_dir: &Path) -> Self {
         let runtime_dir = app_data_dir.join("runtime");
         let _ = fs::create_dir_all(&runtime_dir);
+        recover_interrupted_install(&runtime_dir);
         Self {
             runtime_dir,
             active: Arc::new(Mutex::new(None)),
@@ -102,7 +92,7 @@ impl RuntimeManager {
                 return Some(candidate);
             }
         }
-        find_llama_server_binary(&self.runtime_dir)
+        find_llama_server_binary(&bin_dir(&self.runtime_dir))
     }
 
     pub fn tts_binary_path(&self) -> Option<PathBuf> {
@@ -119,7 +109,7 @@ impl RuntimeManager {
                 return Some(sibling);
             }
         }
-        find_file_recursive(&self.runtime_dir, target_name)
+        find_file_recursive(&bin_dir(&self.runtime_dir), target_name)
     }
 
     pub fn status(&self) -> RuntimeInfo {
@@ -297,73 +287,26 @@ impl RuntimeManager {
             return Ok(self.status());
         }
 
-        self.stop_server();
-
-        let bin_dir = self.runtime_dir.join("bin");
-        if bin_dir.exists() {
-            let _ = fs::remove_dir_all(&bin_dir);
-        }
-        fs::create_dir_all(&bin_dir)
-            .map_err(|e| format!("Failed to prepare runtime folder: {e}"))?;
-
         let total_size: u64 = selected_assets.iter().map(|a| a.size).sum();
-        let mut cumulative_downloaded: u64 = 0;
-
-        for asset in &selected_assets {
-            let archive_path = self.runtime_dir.join(&asset.name);
-            emit_progress(
-                app,
-                "downloading",
-                &format!("Downloading {}...", asset.name),
-                cumulative_downloaded,
-                Some(total_size),
-            );
-
-            let resp = client
-                .get(&asset.browser_download_url)
-                .send()
-                .await
-                .map_err(|e| format!("Download failed for {}: {e}", asset.name))?
-                .error_for_status()
-                .map_err(|e| format!("HTTP error for {}: {e}", asset.name))?;
-
-            let mut file = fs::File::create(&archive_path)
-                .map_err(|e| format!("Failed to create archive file: {e}"))?;
-            let mut stream = resp.bytes_stream();
-            let mut last_emit = Instant::now();
-
-            while let Some(chunk_res) = stream.next().await {
-                let chunk = chunk_res.map_err(|e| format!("Stream error: {e}"))?;
-                io::Write::write_all(&mut file, &chunk).map_err(|e| format!("Write error: {e}"))?;
-                cumulative_downloaded += chunk.len() as u64;
-
-                if last_emit.elapsed() >= Duration::from_millis(120) {
-                    emit_progress(
-                        app,
-                        "downloading",
-                        &format!("Downloading {}...", asset.name),
-                        cumulative_downloaded,
-                        Some(total_size),
-                    );
-                    last_emit = Instant::now();
-                }
-            }
-            drop(file);
-
-            emit_progress(
-                app,
-                "extracting",
-                &format!("Extracting {}...", asset.name),
-                cumulative_downloaded,
-                Some(total_size),
-            );
-
-            extract_archive(&archive_path, &bin_dir)?;
-            let _ = fs::remove_file(&archive_path);
+        let staged_bin = stage_assets(
+            &client,
+            &self.runtime_dir,
+            &selected_assets,
+            &|stage, message, downloaded, total| {
+                emit_progress(app, stage, message, downloaded, total)
+            },
+        )
+        .await?;
+        if find_llama_server_binary(&staged_bin).is_none() {
+            return Err("Extracted runtime does not contain llama-server binary".to_string());
         }
 
+        self.stop_server();
+        activate_staged(&self.runtime_dir).await?;
+
+        let bin_dir = bin_dir(&self.runtime_dir);
         let server_bin = find_llama_server_binary(&bin_dir)
-            .ok_or_else(|| "Extracted runtime does not contain llama-server binary".to_string())?;
+            .ok_or_else(|| "Installed runtime does not contain llama-server binary".to_string())?;
 
         #[cfg(unix)]
         {

@@ -129,14 +129,14 @@ export function ProjectsView({
           </button>
         </div>
 
-        {/* Sandbox security note */}
+        {/* Project access note */}
         <div className="flex items-start gap-2.5 rounded-xl border border-neutral-200 bg-neutral-50/80 p-3.5 text-xs text-neutral-600 dark:border-neutral-800 dark:bg-neutral-900/60 dark:text-neutral-400">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
           <div>
             <span className="font-medium text-neutral-900 dark:text-neutral-100">
-              Strict folder sandbox:
+              Folder access:
             </span>{" "}
-            Coding sessions can only read, search, edit, or run commands inside the folders attached to the selected project—nothing else on your device. Every file write, edit, and terminal command requires your explicit approval.
+            Coding sessions can only read, search, and edit files inside the folders attached to the selected project. Every file write, edit, and terminal command requires your explicit approval. Approved commands start in a project folder but are not sandboxed: they run with your user permissions and can reach anything you can.
           </div>
         </div>
 
@@ -239,7 +239,7 @@ export function ProjectsView({
               No projects yet
             </div>
             <p className="mt-1 max-w-sm text-xs text-neutral-500">
-              Create a project and select one or more local folders to give Maguna’s coding mode sandboxed access.
+              Create a project and select one or more local folders to give Maguna’s coding mode access.
             </p>
             <button
               onClick={() => setCreating(true)}

@@ -28,6 +28,7 @@ const IGNORED_DIRS: &[&str] = &[
 
 const MAX_READ_BYTES: usize = 32_000;
 const MAX_OUTPUT_CHARS: usize = 12_000;
+const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -291,14 +292,13 @@ pub async fn execute_tool(
             };
             let display_path = strip_verbatim_prefix(&resolved);
             let lines = content.lines().count();
-            let preview: String = content.chars().take(1_200).collect();
             let approved = approvals
                 .request(
                     app,
                     conversation_id,
                     "write_file",
                     format!("Write {display_path} ({lines} lines)"),
-                    preview,
+                    content.to_string(),
                     cancel_token,
                 )
                 .await;
@@ -356,11 +356,7 @@ pub async fn execute_tool(
                 );
             }
             let display_path = strip_verbatim_prefix(&resolved);
-            let diff_preview = format!(
-                "--- before\n{}\n+++ after\n{}",
-                target.chars().take(600).collect::<String>(),
-                replacement.chars().take(600).collect::<String>()
-            );
+            let diff_preview = format!("--- before\n{target}\n+++ after\n{replacement}");
             let approved = approvals
                 .request(
                     app,
@@ -425,7 +421,7 @@ pub async fn execute_tool(
                     "rejected".to_string(),
                 );
             }
-            match run_shell_command(command, &resolved_cwd, cancel_token).await {
+            match run_shell_command(command, &resolved_cwd, COMMAND_TIMEOUT, cancel_token).await {
                 Ok(out) => (truncate_output(out), "done".to_string()),
                 Err(e) => (e, "error".to_string()),
             }
@@ -654,6 +650,7 @@ fn walk_and_find(base: &Path, dir: &Path, needle: &str, found: &mut Vec<String>,
 async fn run_shell_command(
     command: &str,
     cwd: &Path,
+    timeout: Duration,
     cancel_token: &CancellationToken,
 ) -> Result<String, String> {
     let mut cmd = if cfg!(target_os = "windows") {
@@ -672,21 +669,32 @@ async fn run_shell_command(
 
     cmd.current_dir(cwd)
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    #[cfg(unix)]
+    cmd.process_group(0);
 
     let child = cmd
         .spawn()
         .map_err(|e| format!("Failed to start command: {e}"))?;
 
+    let pid = child.id();
+    let wait = child.wait_with_output();
+    tokio::pin!(wait);
+
     let output = tokio::select! {
         _ = cancel_token.cancelled() => {
+            kill_process_tree(pid).await;
             return Err("Command cancelled.".to_string());
         }
-        res = tokio::time::timeout(Duration::from_secs(60), child.wait_with_output()) => {
+        res = tokio::time::timeout(timeout, &mut wait) => {
             match res {
                 Ok(Ok(out)) => out,
                 Ok(Err(e)) => return Err(format!("Command error: {e}")),
-                Err(_) => return Err("Command timed out after 60s.".to_string()),
+                Err(_) => {
+                    kill_process_tree(pid).await;
+                    return Err(format!("Command timed out after {}s.", timeout.as_secs()));
+                }
             }
         }
     };
@@ -709,11 +717,88 @@ async fn run_shell_command(
     Ok(combined)
 }
 
+/// Stops a command together with the processes it started.
+async fn kill_process_tree(pid: Option<u32>) {
+    let Some(pid) = pid else {
+        return;
+    };
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let mut c = tokio::process::Command::new("taskkill");
+        c.args(["/PID", &pid.to_string(), "/T", "/F"]);
+        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        c
+    };
+    #[cfg(not(target_os = "windows"))]
+    let mut cmd = {
+        let mut c = tokio::process::Command::new("kill");
+        c.args(["-KILL", &format!("-{pid}")]); // negative PID targets the process group
+        c
+    };
+    let _ = cmd
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .await;
+}
+
 fn truncate_output(s: String) -> String {
     if s.chars().count() <= MAX_OUTPUT_CHARS {
         s
     } else {
         let head: String = s.chars().take(MAX_OUTPUT_CHARS).collect();
         format!("{head}\n... (output truncated)")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Instant;
+
+    /// Starts a child process that writes `late.txt` after 6 seconds unless it is killed.
+    fn command_with_child() -> &'static str {
+        if cfg!(target_os = "windows") {
+            "Set-Content started.txt 1; powershell -NoProfile -Command 'Start-Sleep 6; Set-Content late.txt 1'"
+        } else {
+            "echo 1 > started.txt; sh -c 'sleep 6; echo 1 > late.txt'; true"
+        }
+    }
+
+    async fn assert_child_was_killed(dir: &Path, started: Instant) {
+        assert!(dir.join("started.txt").exists());
+        tokio::time::sleep(Duration::from_secs(12).saturating_sub(started.elapsed())).await;
+        assert!(!dir.join("late.txt").exists());
+    }
+
+    #[tokio::test]
+    async fn timed_out_command_kills_child_processes() {
+        let dir = tempfile::tempdir().unwrap();
+        let started = Instant::now();
+        let result = run_shell_command(
+            command_with_child(),
+            dir.path(),
+            Duration::from_secs(4),
+            &CancellationToken::new(),
+        )
+        .await;
+        assert_eq!(result.unwrap_err(), "Command timed out after 4s.");
+        assert_child_was_killed(dir.path(), started).await;
+    }
+
+    #[tokio::test]
+    async fn cancelled_command_kills_child_processes() {
+        let dir = tempfile::tempdir().unwrap();
+        let started = Instant::now();
+        let token = CancellationToken::new();
+        let canceller = token.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(4)).await;
+            canceller.cancel();
+        });
+        let result =
+            run_shell_command(command_with_child(), dir.path(), COMMAND_TIMEOUT, &token).await;
+        assert_eq!(result.unwrap_err(), "Command cancelled.");
+        assert_child_was_killed(dir.path(), started).await;
     }
 }

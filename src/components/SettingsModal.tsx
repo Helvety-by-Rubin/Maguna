@@ -162,9 +162,9 @@ export function SettingsModal({
             <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-neutral-400" />
             <div>
               <span className="font-medium text-neutral-700 dark:text-neutral-300">
-                Sandboxed Coding Agent:
+                Coding Agent:
               </span>{" "}
-              Mount one or more folders in the Code tab to enable local file reading, search, edits, and shell commands with explicit approval.
+              Mount one or more folders in the Code tab to enable local file reading, search, edits, and shell commands. Edits and commands need your approval; approved commands are not sandboxed.
             </div>
           </div>
         </div>

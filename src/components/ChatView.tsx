@@ -375,7 +375,7 @@ export function ChatView({
                 {isReady
                   ? preset === "code"
                     ? activeProject
-                      ? `Sandboxed to ${activeProject.roots.length} folder${activeProject.roots.length === 1 ? "" : "s"}. File edits and commands always ask for your approval.`
+                      ? `File tools are limited to ${activeProject.roots.length} folder${activeProject.roots.length === 1 ? "" : "s"}. Edits and commands always ask for your approval. Approved commands run with your user permissions and are not sandboxed.`
                       : "Create or select a project to give this session scoped access to specific local folders."
                     : "All prompts and responses stay strictly on this machine. Switch presets above for fast translations, direct chat, or deeper reasoning."
                   : "Install the lightweight local engine and download an open-weight model matched to your GPU or Apple Silicon chip."}

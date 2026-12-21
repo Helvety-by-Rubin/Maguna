@@ -1,6 +1,7 @@
 mod catalog;
 mod chat;
 mod downloads;
+mod engine_install;
 mod hardware;
 mod image_gen;
 mod projects;
