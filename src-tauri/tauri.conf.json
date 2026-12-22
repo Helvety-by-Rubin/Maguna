@@ -51,7 +51,7 @@
     "homepage": "https://helvety.com/",
     "category": "Productivity",
     "shortDescription": "Lightweight local AI harness for open-weight models",
-    "longDescription": "Maguna is a lightweight, model-agnostic desktop harness for running open-weight LLMs locally on your device.",
+    "longDescription": "Maguna is a lightweight, model-agnostic desktop harness for running open-weight Chat, Code, Image, and Speech models locally on your device.",
     "copyright": "Copyright (C) 2026 Helvety by Rubin",
     "windows": {
       "nsis": {

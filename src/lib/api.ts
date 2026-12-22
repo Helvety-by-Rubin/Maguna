@@ -86,7 +86,6 @@ export const api = {
   saveSettings: (settings: AppSettings) =>
     invoke<AppSettings>("save_settings", { settings }),
   getDataDir: () => invoke<string>("get_data_dir"),
-  getModelsDir: () => invoke<string>("get_models_dir"),
   openModelsFolder: () => invoke<void>("open_models_folder"),
   revealModelInFolder: (modelId: string) =>
     invoke<void>("reveal_model_in_folder", { modelId }),

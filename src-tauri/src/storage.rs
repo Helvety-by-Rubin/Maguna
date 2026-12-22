@@ -53,7 +53,6 @@ pub struct AppSettings {
     pub context_size: u32,
     pub gpu_backend: String, // "auto" | "cuda" | "vulkan" | "metal" | "cpu"
     pub theme: String,       // "system" | "light" | "dark"
-    pub last_model_id: Option<String>,
     /// Missing in settings files from versions without the updater.
     #[serde(default = "enabled")]
     pub check_for_updates: bool,
@@ -69,7 +68,6 @@ impl Default for AppSettings {
             context_size: 16_384,
             gpu_backend: "auto".to_string(),
             theme: "system".to_string(),
-            last_model_id: None,
             check_for_updates: true,
         }
     }

@@ -75,7 +75,6 @@ export default function App() {
     contextSize: 16384,
     gpuBackend: "auto",
     theme: "system",
-    lastModelId: null,
     checkForUpdates: true,
   });
   const [settingsOpen, setSettingsOpen] = useState(false);

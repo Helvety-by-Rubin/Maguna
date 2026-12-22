@@ -81,13 +81,12 @@ export function SettingsModal({
               </div>
             </div>
             <select
-              value={settings.contextSize}
+              value={Math.min(settings.contextSize, 16384)}
               onChange={(e) => update({ contextSize: Number(e.target.value) })}
               className="rounded-md border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-800 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200"
             >
               <option value={8192}>8,192 tokens (Light)</option>
               <option value={16384}>16,384 tokens (Balanced)</option>
-              <option value={32768}>32,768 tokens (Long)</option>
             </select>
           </div>
 

@@ -305,7 +305,7 @@ async fn load_model(state: State<'_, AppState>, model_id: String) -> Result<Runt
     let entry = resolve_installed_entry(&state.models_root, &model)
         .ok_or_else(|| "Model weights are not downloaded yet.".to_string())?;
 
-    let mut settings = state.storage.load_settings();
+    let settings = state.storage.load_settings();
     let ctx_size = settings.context_size.min(model.default_ctx_size.max(8_192));
     let gpu_layers = if settings.gpu_backend == "cpu" {
         "0"
@@ -313,14 +313,10 @@ async fn load_model(state: State<'_, AppState>, model_id: String) -> Result<Runt
         "auto"
     };
 
-    let info = state
+    state
         .runtime
         .start_model(&model.id, &entry, ctx_size, gpu_layers)
-        .await?;
-
-    settings.last_model_id = Some(model.id);
-    let _ = state.storage.save_settings(&settings);
-    Ok(info)
+        .await
 }
 
 #[tauri::command]
@@ -740,11 +736,6 @@ fn get_data_dir(state: State<'_, AppState>) -> String {
 }
 
 #[tauri::command]
-fn get_models_dir(state: State<'_, AppState>) -> String {
-    state.models_root.to_string_lossy().to_string()
-}
-
-#[tauri::command]
 fn open_models_folder(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     let _ = fs::create_dir_all(&state.models_root);
     app.opener()
@@ -767,12 +758,6 @@ fn reveal_model_in_folder(
         .chain(custom)
         .find(|m| m.id == model_id)
         .ok_or_else(|| format!("Model not found: {model_id}"))?;
-
-    if model.capability != ModelCapability::Chat {
-        return Err(
-            "Image and Speech models run directly from the Image or Speech tabs.".to_string(),
-        );
-    }
 
     let entry = resolve_installed_entry(&state.models_root, &model)
         .ok_or_else(|| "Model files are not on disk.".to_string())?;
@@ -886,7 +871,6 @@ pub fn run() {
             get_settings,
             save_settings,
             get_data_dir,
-            get_models_dir,
             open_models_folder,
             reveal_model_in_folder,
             get_update_status,

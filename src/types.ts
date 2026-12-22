@@ -177,7 +177,6 @@ export interface AppSettings {
   contextSize: number;
   gpuBackend: "auto" | "cuda" | "vulkan" | "metal" | "cpu";
   theme: "system" | "light" | "dark";
-  lastModelId: string | null;
   checkForUpdates: boolean;
 }
 

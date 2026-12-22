@@ -7,11 +7,11 @@ Lightweight, model-agnostic desktop harness by [Helvety](https://helvety.com) fo
 ## Features
 
 - **100% on-device inference:** Managed `llama.cpp` (`llama-server` / `llama-tts`) and optional `stable-diffusion.cpp` (`sd-cli`) sidecars—no Python, no Docker, no cloud APIs.
-- **Hardware-aware model library:** Detects your GPU VRAM, Apple Silicon unified memory, and system RAM to recommend models that fit your machine (from 8 GB Macs to RTX 3080+ and 24 GB+ GPUs).
+- **Hardware-aware model library:** Detects NVIDIA GPU VRAM, Apple Silicon unified memory, and system RAM to recommend models that fit your machine (from 8 GB Macs to RTX 3080+ and 24 GB+ GPUs). Other GPUs are detected on Windows only, and their VRAM can be under-reported.
 - **Open-weight catalog + Hugging Face downloads:** Curated Apache 2.0 / open-weight GGUF models for Chat & Code (Qwen 4 35B-A3B MoE, Qwen 3.5, Gemma 4), Image Generation (Z-Image-Turbo), and Text-to-Speech (Kokoro 82M, Qwen3-TTS 1.7B) with resumable multi-shard downloads, custom Hugging Face URLs, and local `.gguf` import.
 - **Chat, Code, Image & Speech workspaces:** Dedicated Chat/Translate/Q&A/Code modes with `reasoning_effort` control, local image generation with aspect presets and history, and local text-to-speech with preset voices, 10 languages, and optional reference-clip voice cloning.
 - **Scoped local projects:** Attach local folders to a project. File tools stay inside those folders, and every write, edit, and command needs your approval. Approved commands are not sandboxed and run with your user permissions.
-- **In-app updates:** Maguna checks GitHub for a new version after launch and every six hours, and shows a button in the sidebar when there is one. Click it to download, install, and restart. No chats, prompts, or files are sent, nothing is downloaded or installed until you click, and automatic checks can be turned off in Settings. Portable copies link to the download page instead.
+- **In-app updates:** Maguna checks GitHub for a new version after launch and every six hours, and shows a button in the sidebar when there is one. Click it to download, install, and restart. No chats, prompts, or files are sent, nothing is downloaded or installed until you click, and automatic checks can be turned off in Settings. Portable copies link to the download page instead. Once the local engine is installed, opening the model library also checks GitHub for a newer engine.
 
 ## Install
 
@@ -19,10 +19,10 @@ Download the build for your platform from [GitHub Releases](https://github.com/H
 
 | Channel | Platform | Notes |
 | --- | --- | --- |
-| NSIS installer | Windows | Per-user install under `%LOCALAPPDATA%`. Does not require Administrator. |
-| Portable ZIP | Windows | Extract anywhere and run `maguna.exe`. Uses the OS WebView2 runtime. |
-| DMG | macOS | Open and copy to Applications (macOS 12+). |
-| AppImage | Linux | `chmod +x` and run. No root required. |
+| NSIS installer | Windows (x64) | Per-user install under `%LOCALAPPDATA%`. Does not require Administrator. |
+| Portable ZIP | Windows (x64) | Extract anywhere and run `maguna.exe`. Uses the OS WebView2 runtime. |
+| DMG | macOS 12+ (Apple Silicon) | Open and copy to Applications. |
+| AppImage | Linux (x64) | `chmod +x` and run. No root required. |
 
 Versions without the update button (0.2.6 and earlier) need one manual install to get it.
 

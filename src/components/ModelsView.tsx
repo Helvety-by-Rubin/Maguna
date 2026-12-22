@@ -549,7 +549,7 @@ export function ModelsView({
                       {model.files.length > 1 && (
                         <>
                           <span>·</span>
-                          <span>{model.files.length} shards</span>
+                          <span>{model.files.length} files</span>
                         </>
                       )}
                     </div>
