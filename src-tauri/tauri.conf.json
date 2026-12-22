@@ -27,6 +27,15 @@
     },
     "withGlobalTauri": false
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk5RjlFMUU3NTgzOTFBMjgKUldRb0dqbFk1K0g1bVZxd1pDWjFsbWN3VGdzUk4vTCtoNTFGL3VFdHNySFRHcjhEckg5S3YyVTQK",
+      "requireSignedVersion": true,
+      "endpoints": [
+        "https://github.com/Helvety-by-Rubin/Maguna/releases/latest/download/latest.json"
+      ]
+    }
+  },
   "bundle": {
     "active": true,
     "targets": ["nsis", "app", "dmg", "appimage"],

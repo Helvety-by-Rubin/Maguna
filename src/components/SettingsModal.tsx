@@ -2,6 +2,7 @@ import { FolderOpen, Sparkles, X } from "lucide-react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import type { AppSettings, HardwareProfile } from "../types";
 import { formatGbFromMb } from "../lib/api";
+import { UpdateSettings } from "./UpdateSettings";
 
 interface SettingsModalProps {
   open: boolean;
@@ -156,6 +157,11 @@ export function SettingsModal({
               Open
             </button>
           </div>
+
+          <UpdateSettings
+            automatic={settings.checkForUpdates}
+            onAutomaticChange={(checkForUpdates) => update({ checkForUpdates })}
+          />
 
           {/* Local Coding Agent note */}
           <div className="flex items-start gap-2.5 rounded-lg border border-dashed border-neutral-300 px-3 py-2.5 text-xs text-neutral-500 dark:border-neutral-700">

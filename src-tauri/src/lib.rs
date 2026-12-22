@@ -4,11 +4,13 @@ mod downloads;
 mod engine_install;
 mod hardware;
 mod image_gen;
+mod jobs;
 mod projects;
 mod runtime;
 mod speech;
 mod storage;
 mod tools;
+mod updater;
 
 use catalog::{
     CatalogModel, ModelCapability, ModelCatalogEntry, ModelFileSpec, build_catalog_view,
@@ -21,6 +23,7 @@ use chrono::Utc;
 use downloads::DownloadManager;
 use hardware::{HardwareProfile, HardwareTier, detect_hardware};
 use image_gen::{GeneratedImageRecord, ImageGenManager, ImageGenerateRequest, ImageRuntimeInfo};
+use jobs::Jobs;
 use projects::{Project, normalize_roots};
 use runtime::{RuntimeInfo, RuntimeManager, RuntimeUpdateStatus};
 use speech::{SpeechManager, SpeechRecord, SpeechRequest, encode_base64};
@@ -32,6 +35,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 use tokio_util::sync::CancellationToken;
 use tools::ApprovalManager;
+use updater::{UpdateState, UpdateStatus};
 use uuid::Uuid;
 
 pub struct AppState {
@@ -45,6 +49,18 @@ pub struct AppState {
     pub chat: Arc<ChatController>,
     pub approvals: Arc<ApprovalManager>,
     pub storage: Arc<Storage>,
+    pub jobs: Jobs,
+}
+
+impl AppState {
+    /// Stops everything that runs outside the app process.
+    fn stop_all(&self) {
+        self.approvals.reject_all();
+        self.chat.abort();
+        self.runtime.stop_server();
+        self.image_gen.abort();
+        self.speech.abort();
+    }
 }
 
 #[tauri::command]
@@ -71,6 +87,7 @@ async fn install_runtime(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<RuntimeInfo, String> {
+    let _job = state.jobs.start();
     let settings = state.storage.load_settings();
     state
         .runtime
@@ -271,6 +288,7 @@ fn add_custom_hf_model(
 
 #[tauri::command]
 async fn load_model(state: State<'_, AppState>, model_id: String) -> Result<RuntimeInfo, String> {
+    let _job = state.jobs.start();
     let custom = state.storage.load_custom_models();
     let model = catalog::builtin_catalog()
         .into_iter()
@@ -421,7 +439,11 @@ async fn send_message(
     let chat_ctrl = state.chat.clone();
     let approvals = state.approvals.clone();
 
+    let job = state.jobs.start();
+
     tauri::async_runtime::spawn(async move {
+        // Held until the reply is saved.
+        let _job = job;
         let result = stream_completion(
             &app,
             &approvals,
@@ -545,6 +567,7 @@ async fn install_image_runtime(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<ImageRuntimeInfo, String> {
+    let _job = state.jobs.start();
     let settings = state.storage.load_settings();
     state
         .image_gen
@@ -557,6 +580,7 @@ async fn generate_image(
     state: State<'_, AppState>,
     request: ImageGenerateRequest,
 ) -> Result<GeneratedImageRecord, String> {
+    let _job = state.jobs.start();
     let custom = state.storage.load_custom_models();
     let model = catalog::builtin_catalog()
         .into_iter()
@@ -595,6 +619,7 @@ async fn synthesize_speech(
     state: State<'_, AppState>,
     request: SpeechRequest,
 ) -> Result<SpeechRecord, String> {
+    let _job = state.jobs.start();
     let tts_bin = state.runtime.tts_binary_path().ok_or_else(|| {
         "Local inference engine (llama.cpp with llama-tts) is not installed or needs an update."
             .to_string()
@@ -757,11 +782,27 @@ fn reveal_model_in_folder(
         .map_err(|e| format!("Failed to reveal model file: {e}"))
 }
 
+#[tauri::command]
+fn get_update_status(state: State<'_, UpdateState>) -> UpdateStatus {
+    state.status()
+}
+
+#[tauri::command]
+async fn check_for_updates(app: AppHandle) -> Result<UpdateStatus, String> {
+    updater::check(&app).await
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    updater::install(&app).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let app_data_dir = app
                 .path()
@@ -790,18 +831,17 @@ pub fn run() {
                 chat,
                 approvals,
                 storage,
+                jobs: Jobs::default(),
             });
+            app.manage(UpdateState::new());
+            updater::start_background_checks(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { .. } = event
                 && let Some(state) = window.try_state::<AppState>()
             {
-                state.approvals.reject_all();
-                state.chat.abort();
-                state.runtime.stop_server();
-                state.image_gen.abort();
-                state.speech.abort();
+                state.stop_all();
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -849,6 +889,9 @@ pub fn run() {
             get_models_dir,
             open_models_folder,
             reveal_model_in_folder,
+            get_update_status,
+            check_for_updates,
+            install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Maguna");

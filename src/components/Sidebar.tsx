@@ -18,6 +18,7 @@ import type {
   RuntimeInfo,
 } from "../types";
 import { MagunaLogo } from "./MagunaLogo";
+import { UpdateButton } from "./UpdateButton";
 
 interface SidebarProps {
   activeTab: NavTab;
@@ -218,6 +219,8 @@ export function Sidebar({
           </div>
         )}
       </div>
+
+      <UpdateButton />
 
       {/* Footer Status & Settings */}
       <div className="border-t border-neutral-200 p-3 dark:border-neutral-800">

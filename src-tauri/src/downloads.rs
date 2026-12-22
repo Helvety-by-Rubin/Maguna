@@ -41,6 +41,10 @@ impl DownloadManager {
         self.active.lock().contains_key(model_id)
     }
 
+    pub fn is_any_downloading(&self) -> bool {
+        !self.active.lock().is_empty()
+    }
+
     pub fn cancel(&self, model_id: &str) -> bool {
         if let Some(token) = self.active.lock().remove(model_id) {
             token.cancel();

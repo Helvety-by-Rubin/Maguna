@@ -76,6 +76,7 @@ export default function App() {
     gpuBackend: "auto",
     theme: "system",
     lastModelId: null,
+    checkForUpdates: true,
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [dataDir, setDataDir] = useState("");

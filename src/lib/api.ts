@@ -15,9 +15,13 @@ import type {
   SpeechRecord,
   SpeechRequest,
   TaskPreset,
+  UpdateStatus,
 } from "../types";
 
 export const api = {
+  getUpdateStatus: () => invoke<UpdateStatus>("get_update_status"),
+  checkForUpdates: () => invoke<UpdateStatus>("check_for_updates"),
+  installUpdate: () => invoke<void>("install_update"),
   getHardwareProfile: () => invoke<HardwareProfile>("get_hardware_profile"),
   getRuntimeStatus: () => invoke<RuntimeInfo>("get_runtime_status"),
   checkRuntimeUpdate: () => invoke<RuntimeUpdateStatus>("check_runtime_update"),

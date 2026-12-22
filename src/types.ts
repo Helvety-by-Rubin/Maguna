@@ -178,7 +178,15 @@ export interface AppSettings {
   gpuBackend: "auto" | "cuda" | "vulkan" | "metal" | "cpu";
   theme: "system" | "light" | "dark";
   lastModelId: string | null;
+  checkForUpdates: boolean;
 }
+
+export type UpdateStatus =
+  | { state: "idle" }
+  | { state: "available"; version: string; manual: boolean }
+  | { state: "downloading"; version: string; percent: number | null }
+  | { state: "ready"; version: string }
+  | { state: "installing"; version: string };
 
 export interface ImageRuntimeInfo {
   installed: boolean;

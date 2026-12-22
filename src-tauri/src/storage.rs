@@ -54,6 +54,13 @@ pub struct AppSettings {
     pub gpu_backend: String, // "auto" | "cuda" | "vulkan" | "metal" | "cpu"
     pub theme: String,       // "system" | "light" | "dark"
     pub last_model_id: Option<String>,
+    /// Missing in settings files from versions without the updater.
+    #[serde(default = "enabled")]
+    pub check_for_updates: bool,
+}
+
+fn enabled() -> bool {
+    true
 }
 
 impl Default for AppSettings {
@@ -63,6 +70,7 @@ impl Default for AppSettings {
             gpu_backend: "auto".to_string(),
             theme: "system".to_string(),
             last_model_id: None,
+            check_for_updates: true,
         }
     }
 }
@@ -224,6 +232,14 @@ impl Storage {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn older_settings_files_keep_their_values() {
+        let old = r#"{"contextSize":8192,"gpuBackend":"cpu","theme":"dark","lastModelId":null}"#;
+        let settings: AppSettings = serde_json::from_str(old).unwrap();
+        assert_eq!(settings.context_size, 8_192);
+        assert!(settings.check_for_updates);
+    }
 
     #[test]
     fn storage_roundtrip_conversations_and_settings() {

@@ -11,6 +11,7 @@ Lightweight, model-agnostic desktop harness by [Helvety](https://helvety.com) fo
 - **Open-weight catalog + Hugging Face downloads:** Curated Apache 2.0 / open-weight GGUF models for Chat & Code (Qwen 4 35B-A3B MoE, Qwen 3.5, Gemma 4), Image Generation (Z-Image-Turbo), and Text-to-Speech (Kokoro 82M, Qwen3-TTS 1.7B) with resumable multi-shard downloads, custom Hugging Face URLs, and local `.gguf` import.
 - **Chat, Code, Image & Speech workspaces:** Dedicated Chat/Translate/Q&A/Code modes with `reasoning_effort` control, local image generation with aspect presets and history, and local text-to-speech with preset voices, 10 languages, and optional reference-clip voice cloning.
 - **Scoped local projects:** Attach local folders to a project. File tools stay inside those folders, and every write, edit, and command needs your approval. Approved commands are not sandboxed and run with your user permissions.
+- **In-app updates:** Maguna checks GitHub for a new version after launch and every six hours, and shows a button in the sidebar when there is one. Click it to download, install, and restart. No chats, prompts, or files are sent, nothing is downloaded or installed until you click, and automatic checks can be turned off in Settings. Portable copies link to the download page instead.
 
 ## Install
 
@@ -22,6 +23,8 @@ Download the build for your platform from [GitHub Releases](https://github.com/H
 | Portable ZIP | Windows | Extract anywhere and run `maguna.exe`. Uses the OS WebView2 runtime. |
 | DMG | macOS | Open and copy to Applications (macOS 12+). |
 | AppImage | Linux | `chmod +x` and run. No root required. |
+
+Versions without the update button (0.2.6 and earlier) need one manual install to get it.
 
 ## Development
 
@@ -42,6 +45,22 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 ```
+
+### Releases
+
+Pushing a `v*` tag builds every platform and publishes `latest.json`, which installed copies read to find updates. Every update is signed with a Tauri updater key:
+
+1. Generate the key pair once, with a password, outside the repository:
+
+   ```powershell
+   npx tauri signer generate -w <path outside the repository>/maguna-updater.key
+   ```
+
+2. Put the content of the `.pub` file in `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`.
+3. Add the GitHub Actions secrets `TAURI_SIGNING_PRIVATE_KEY` (content of the private key file) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+4. Back up the private key and password. Without them, installed copies can never be updated again.
+
+The workflow stops before building if the key is missing or the tag does not match the app version.
 
 ## Links
 
