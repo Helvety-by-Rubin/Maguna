@@ -218,12 +218,16 @@ pub async fn stream_completion(
             body["tool_choice"] = json!("auto");
         }
 
-        let resp = client
-            .post(&url)
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| format!("Failed to reach local model server: {e}"))?;
+        // The server answers only once the prompt is processed, which can take a while.
+        let resp = tokio::select! {
+            _ = token.cancelled() => {
+                cancelled = true;
+                break;
+            }
+            sent = client.post(&url).json(&body).send() => {
+                sent.map_err(|e| format!("Failed to reach local model server: {e}"))?
+            }
+        };
 
         if !resp.status().is_success() {
             let status = resp.status();
