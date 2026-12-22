@@ -806,6 +806,13 @@ mod tests {
         }
     }
 
+    /// The first shell start on a fresh machine can take longer than the timeouts tested here.
+    async fn warm_up_shell(dir: &Path) {
+        run_shell_command("exit 0", dir, COMMAND_TIMEOUT, &CancellationToken::new())
+            .await
+            .unwrap();
+    }
+
     async fn assert_child_was_killed(dir: &Path, started: Instant) {
         assert!(dir.join("started.txt").exists());
         tokio::time::sleep(Duration::from_secs(12).saturating_sub(started.elapsed())).await;
@@ -815,6 +822,7 @@ mod tests {
     #[tokio::test]
     async fn timed_out_command_kills_child_processes() {
         let dir = tempfile::tempdir().unwrap();
+        warm_up_shell(dir.path()).await;
         let started = Instant::now();
         let result = run_shell_command(
             command_with_child(),
@@ -830,6 +838,7 @@ mod tests {
     #[tokio::test]
     async fn cancelled_command_kills_child_processes() {
         let dir = tempfile::tempdir().unwrap();
+        warm_up_shell(dir.path()).await;
         let started = Instant::now();
         let token = CancellationToken::new();
         let canceller = token.clone();
