@@ -547,6 +547,10 @@ fn walk_and_search(base: &Path, dir: &Path, needle: &str, matches: &mut Vec<Stri
         if matches.len() >= limit {
             return;
         }
+        // Links and junctions can point outside the project folders.
+        if entry.file_type().map_or(true, |kind| kind.is_symlink()) {
+            continue;
+        }
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().to_string();
         if path.is_dir() {
@@ -627,6 +631,10 @@ fn walk_and_find(base: &Path, dir: &Path, needle: &str, found: &mut Vec<String>,
     for entry in rd.flatten() {
         if found.len() >= limit {
             return;
+        }
+        // Links and junctions can point outside the project folders.
+        if entry.file_type().map_or(true, |kind| kind.is_symlink()) {
+            continue;
         }
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().to_string();
@@ -756,6 +764,38 @@ fn truncate_output(s: String) -> String {
 mod tests {
     use super::*;
     use std::time::Instant;
+
+    #[cfg(unix)]
+    fn link_dir(target: &Path, link: &Path) {
+        std::os::unix::fs::symlink(target, link).unwrap();
+    }
+
+    /// Junctions need no special rights, unlike symlinks on Windows.
+    #[cfg(windows)]
+    fn link_dir(target: &Path, link: &Path) {
+        let status = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+
+    #[test]
+    fn searches_do_not_follow_links_out_of_the_project() {
+        let project = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        fs::write(project.path().join("inside.txt"), "needle").unwrap();
+        fs::write(outside.path().join("secret.txt"), "needle").unwrap();
+        link_dir(outside.path(), &project.path().join("link"));
+
+        let roots = [project.path().to_string_lossy().to_string()];
+        let found = run_search_files(&roots, "needle", None).unwrap();
+        assert!(found.contains("inside.txt") && !found.contains("secret.txt"));
+        let files = run_find_files(&roots, ".txt", None).unwrap();
+        assert!(files.contains("inside.txt") && !files.contains("secret.txt"));
+    }
 
     /// Starts a child process that writes `late.txt` after 6 seconds unless it is killed.
     fn command_with_child() -> &'static str {

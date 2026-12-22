@@ -19,7 +19,8 @@ import {
   Zap,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type {
   Conversation,
@@ -32,6 +33,24 @@ import type {
   ToolCallRecord,
 } from "../types";
 import { MagunaLogo } from "./MagunaLogo";
+
+/** Replies must not reach the network on their own: images are never loaded, and links open in the browser on click. */
+const MARKDOWN_COMPONENTS: Components = {
+  img: ({ alt, src }) => <span>[Image: {alt || src}]</span>,
+  a: ({ href, children }) => (
+    <a
+      href={href}
+      title={href}
+      onClick={(event) => {
+        event.preventDefault();
+        if (href && /^(https?|mailto):/i.test(href)) void openUrl(href);
+      }}
+      onAuxClick={(event) => event.preventDefault()}
+    >
+      {children}
+    </a>
+  ),
+};
 
 const LANGUAGES = [
   "English",
@@ -444,7 +463,7 @@ export function ChatView({
                         </div>
                       ) : (
                         <div className="maguna-prose text-neutral-900 dark:text-neutral-100">
-                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                          <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
                             {msg.content}
                           </ReactMarkdown>
                         </div>
@@ -498,7 +517,7 @@ export function ChatView({
                   {renderToolCalls(streaming.toolCalls)}
                   <div className="maguna-prose text-neutral-900 dark:text-neutral-100">
                     {streaming.content ? (
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
                         {streaming.content}
                       </ReactMarkdown>
                     ) : !streaming.reasoning && streaming.toolCalls.length === 0 ? (
