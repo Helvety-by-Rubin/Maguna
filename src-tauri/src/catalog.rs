@@ -500,6 +500,35 @@ pub fn delete_model_files(models_root: &Path, model: &CatalogModel) -> Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hardware::{GpuVendor, compute_tier};
+
+    #[test]
+    fn every_mac_size_gets_a_recommended_chat_model() {
+        for gb in [8, 16, 18, 24, 32, 36, 48, 64, 96, 128] {
+            let total_ram_mb = gb * 1_024;
+            let hw = HardwareProfile {
+                os: "macos".into(),
+                arch: "aarch64".into(),
+                cpu_brand: "Apple".into(),
+                cpu_cores: 10,
+                total_ram_mb,
+                available_ram_mb: total_ram_mb / 2,
+                gpu_name: None,
+                gpu_vendor: GpuVendor::Apple,
+                gpu_vram_mb: Some(total_ram_mb * 72 / 100),
+                unified_memory: true,
+                recommended_tier: compute_tier(total_ram_mb, None, true),
+                recommended_backend: "metal".into(),
+            };
+            let view = build_catalog_view(Path::new("does-not-exist"), &[], &hw);
+            assert!(
+                view.iter()
+                    .any(|entry| entry.recommended
+                        && entry.model.capability == ModelCapability::Chat),
+                "no recommended chat model for a {gb} GB Mac"
+            );
+        }
+    }
 
     #[test]
     fn builtin_catalog_has_unique_ids_and_valid_urls() {

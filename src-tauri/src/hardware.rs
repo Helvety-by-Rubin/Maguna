@@ -7,9 +7,9 @@ use sysinfo::System;
 pub enum HardwareTier {
     /// ~8 GB unified memory or < 10 GB VRAM (e.g. 8 GB Mac, 6-8 GB GPU)
     Light,
-    /// 10-20 GB VRAM or 16-24 GB unified memory (e.g. RTX 3080/4080, 16 GB Mac)
+    /// 10-20 GB VRAM or 16-36 GB unified memory (e.g. RTX 3080/4080, 16-36 GB Mac)
     Balanced,
-    /// 24+ GB VRAM or 32+ GB unified memory (e.g. RTX 3090/4090/5090, 32+ GB Mac)
+    /// 24+ GB VRAM or 48+ GB unified memory (e.g. RTX 3090/4090/5090, 48+ GB Mac)
     Heavy,
 }
 
@@ -198,7 +198,8 @@ pub fn compute_tier(
     unified_memory: bool,
 ) -> HardwareTier {
     if unified_memory {
-        if total_ram_mb >= 30_000 {
+        // The heavy chat models need about 40 GB, so 32 and 36 GB Macs stay balanced.
+        if total_ram_mb >= 40_000 {
             HardwareTier::Heavy
         } else if total_ram_mb >= 14_000 {
             HardwareTier::Balanced
@@ -285,6 +286,11 @@ mod tests {
         // 36 GB Mac (unified)
         assert_eq!(
             compute_tier(36_864, Some(26_500), true),
+            HardwareTier::Balanced
+        );
+        // 48 GB Mac (unified)
+        assert_eq!(
+            compute_tier(49_152, Some(36_800), true),
             HardwareTier::Heavy
         );
         // RTX 3080 10 GB
