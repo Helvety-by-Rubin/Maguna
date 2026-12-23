@@ -70,8 +70,8 @@ export const api = {
       clearProject: params.clearProject ?? null,
     }),
   deleteConversation: (id: string) => invoke<void>("delete_conversation", { id }),
-  sendMessage: (conversationId: string, prompt: string) =>
-    invoke<Conversation>("send_message", { conversationId, prompt }),
+  sendMessage: (conversationId: string, prompt: string, images: string[]) =>
+    invoke<Conversation>("send_message", { conversationId, prompt, images }),
   abortGeneration: () => invoke<boolean>("abort_generation"),
   respondToolApproval: (requestId: string, approved: boolean) =>
     invoke<boolean>("respond_tool_approval", { requestId, approved }),
@@ -107,6 +107,11 @@ export const api = {
   abortSpeechSynthesis: () => invoke<boolean>("abort_speech_synthesis"),
   listSpeechRecords: () => invoke<SpeechRecord[]>("list_speech_records"),
   deleteSpeechRecord: (id: string) => invoke<void>("delete_speech_record", { id }),
+  startTranscription: (modelId: string) =>
+    invoke<void>("start_transcription", { modelId }),
+  transcribeClip: (wav: Uint8Array, language: string) =>
+    invoke<string>("transcribe_clip", wav, { headers: { "x-language": language } }),
+  stopTranscription: () => invoke<void>("stop_transcription"),
 };
 
 export function formatBytes(bytes: number): string {

@@ -483,11 +483,11 @@ export default function App() {
     setActiveConv(updated);
   };
 
-  const handleSendMessage = async (prompt: string) => {
+  const handleSendMessage = async (prompt: string, images: string[]) => {
     if (!activeConv) return;
     setChatError(null);
     try {
-      const updated = await api.sendMessage(activeConv.id, prompt);
+      const updated = await api.sendMessage(activeConv.id, prompt, images);
       setActiveConv(updated);
       await refreshConversations();
     } catch (err) {
@@ -586,7 +586,7 @@ export default function App() {
           onUpdateProject={(pid) => void handleUpdateProject(pid)}
           onUpdateTargetLanguage={(l) => void handleUpdateTargetLanguage(l)}
           onUpdateReasoning={(r) => void handleUpdateReasoning(r)}
-          onSendMessage={(p) => void handleSendMessage(p)}
+          onSendMessage={(p, images) => void handleSendMessage(p, images)}
           onAbort={() => void handleAbort()}
           onRespondApproval={(reqId, ok) => void handleRespondApproval(reqId, ok)}
           onGoToModels={() => setActiveTab("models")}

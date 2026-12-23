@@ -9,6 +9,7 @@ import {
   Download,
   FolderGit2,
   HelpCircle,
+  ImagePlus,
   Languages,
   Loader2,
   MessageSquare,
@@ -22,6 +23,7 @@ import { useEffect, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { MAX_IMAGES, toImageDataUrl } from "../lib/images";
 import type {
   Conversation,
   ModelCatalogEntry,
@@ -86,7 +88,7 @@ interface ChatViewProps {
   onUpdateProject: (projectId: string | null) => void;
   onUpdateTargetLanguage: (lang: string) => void;
   onUpdateReasoning: (effort: ReasoningEffort) => void;
-  onSendMessage: (prompt: string) => void;
+  onSendMessage: (prompt: string, images: string[]) => void;
   onAbort: () => void;
   onRespondApproval: (requestId: string, approved: boolean) => void;
   onGoToModels: () => void;
@@ -114,6 +116,9 @@ export function ChatView({
   onGoToProjects,
 }: ChatViewProps) {
   const [input, setInput] = useState("");
+  const [images, setImages] = useState<string[]>([]);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedThinking, setExpandedThinking] = useState<Record<string, boolean>>({});
   const [expandedTools, setExpandedTools] = useState<Record<string, boolean>>({});
@@ -126,7 +131,12 @@ export function ChatView({
   const isReady = Boolean(runtime?.running && runtime.activeModelId);
   const preset: TaskPreset = conversation?.preset ?? "chat";
   const targetLang = conversation?.targetLanguage ?? "English";
-  const reasoningEffort: ReasoningEffort = conversation?.reasoningEffort ?? "none";
+  const supportsImages = isReady && Boolean(runtime?.supportsImages);
+  const alwaysReasons = models.some(
+    (m) => m.id === runtime?.activeModelId && m.alwaysReasons
+  );
+  const savedEffort: ReasoningEffort = conversation?.reasoningEffort ?? "none";
+  const reasoningEffort = alwaysReasons && savedEffort === "none" ? "low" : savedEffort;
   const activeProject =
     projects.find((p) => p.id === conversation?.projectId) ?? null;
 
@@ -140,14 +150,29 @@ export function ChatView({
     pendingApproval?.requestId,
   ]);
 
+  const canSend =
+    isReady && Boolean(input.trim() || (supportsImages && images.length > 0));
+
+  const handleAddImages = async (files: File[]) => {
+    setImageError(null);
+    try {
+      const added = await Promise.all(files.slice(0, MAX_IMAGES).map(toImageDataUrl));
+      setImages((prev) => [...prev, ...added].slice(0, MAX_IMAGES));
+    } catch (err) {
+      setImageError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const handleSubmit = () => {
     const trimmed = input.trim();
-    if (!trimmed || !isReady || streaming) return;
+    if (!canSend || streaming) return;
     setInput("");
+    setImages([]);
+    setImageError(null);
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
     }
-    onSendMessage(trimmed);
+    onSendMessage(trimmed, supportsImages ? images : []);
   };
 
   const handleCopy = (id: string, text: string) => {
@@ -362,7 +387,7 @@ export function ChatView({
               }
               className="bg-transparent text-xs font-medium text-neutral-700 focus:outline-none dark:text-neutral-300"
             >
-              <option value="none">Direct</option>
+              {!alwaysReasons && <option value="none">Direct</option>}
               <option value="low">Think: Low</option>
               <option value="high">Think: High</option>
             </select>
@@ -458,8 +483,20 @@ export function ChatView({
                       {!isUser && renderToolCalls(msg.toolCalls)}
 
                       {isUser ? (
-                        <div className="whitespace-pre-wrap leading-relaxed">
-                          {msg.content}
+                        <div className="space-y-2 whitespace-pre-wrap leading-relaxed">
+                          {msg.images && msg.images.length > 0 && (
+                            <div className="flex flex-wrap gap-2">
+                              {msg.images.map((src, i) => (
+                                <img
+                                  key={i}
+                                  src={src}
+                                  alt={`Attached image ${i + 1}`}
+                                  className="max-h-48 rounded-lg"
+                                />
+                              ))}
+                            </div>
+                          )}
+                          {msg.content && <div>{msg.content}</div>}
                         </div>
                       ) : (
                         <div className="maguna-prose text-neutral-900 dark:text-neutral-100">
@@ -593,7 +630,54 @@ export function ChatView({
       {/* Composer */}
       <div className="border-t border-neutral-200 px-4 py-3 dark:border-neutral-800">
         <div className="mx-auto max-w-3xl">
+          {imageError && (
+            <div className="mb-2 text-xs text-red-600 dark:text-red-400">{imageError}</div>
+          )}
+          {supportsImages && images.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-2">
+              {images.map((src, i) => (
+                <div key={i} className="relative">
+                  <img
+                    src={src}
+                    alt={`Image ${i + 1} to send`}
+                    className="h-16 w-16 rounded-lg border border-neutral-200 object-cover dark:border-neutral-800"
+                  />
+                  <button
+                    onClick={() => setImages((prev) => prev.filter((_, idx) => idx !== i))}
+                    title="Remove image"
+                    className="absolute -top-1.5 -right-1.5 rounded-full bg-neutral-900 p-0.5 text-white dark:bg-neutral-100 dark:text-neutral-950"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="flex items-end gap-2 rounded-xl border border-neutral-200 bg-neutral-50 p-2 focus-within:border-neutral-400 dark:border-neutral-800 dark:bg-neutral-900 dark:focus-within:border-neutral-600">
+            {supportsImages && (
+              <>
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files ?? []);
+                    e.target.value = "";
+                    if (files.length > 0) void handleAddImages(files);
+                  }}
+                />
+                <button
+                  onClick={() => imageInputRef.current?.click()}
+                  disabled={images.length >= MAX_IMAGES}
+                  title={`Attach images (up to ${MAX_IMAGES})`}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition hover:bg-neutral-200/70 hover:text-neutral-900 disabled:opacity-35 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
+                >
+                  <ImagePlus className="h-4 w-4" />
+                </button>
+              </>
+            )}
             <textarea
               ref={textareaRef}
               rows={1}
@@ -603,6 +687,14 @@ export function ChatView({
                 setInput(e.target.value);
                 e.target.style.height = "auto";
                 e.target.style.height = `${Math.min(e.target.scrollHeight, 180)}px`;
+              }}
+              onPaste={(e) => {
+                const files = Array.from(e.clipboardData.files).filter((f) =>
+                  f.type.startsWith("image/")
+                );
+                if (!supportsImages || files.length === 0) return;
+                e.preventDefault();
+                void handleAddImages(files);
               }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
@@ -628,7 +720,7 @@ export function ChatView({
             ) : (
               <button
                 onClick={handleSubmit}
-                disabled={!isReady || !input.trim()}
+                disabled={!canSend}
                 title="Send (Enter)"
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-neutral-900 text-white transition hover:bg-neutral-800 disabled:opacity-35 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-neutral-200"
               >

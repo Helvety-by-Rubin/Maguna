@@ -10,22 +10,24 @@ mod runtime;
 mod speech;
 mod storage;
 mod tools;
+mod transcribe;
 mod updater;
 
 use catalog::{
     CatalogModel, ModelCapability, ModelCatalogEntry, ModelFileSpec, build_catalog_view,
-    delete_model_files, resolve_installed_entry,
+    delete_model_files, resolve_installed_entry, resolve_role_file,
 };
 use chat::{
-    ChatController, ChatDoneEvent, ChatErrorEvent, derive_title_from_prompt, stream_completion,
+    ChatController, ChatDoneEvent, ChatErrorEvent, ModelTraits, derive_title_from_prompt,
+    is_image_data_url, stream_completion,
 };
 use chrono::Utc;
 use downloads::DownloadManager;
-use hardware::{HardwareProfile, HardwareTier, detect_hardware};
+use hardware::{HardwareProfile, HardwareTier, detect_hardware, has_room_for_drafting};
 use image_gen::{GeneratedImageRecord, ImageGenManager, ImageGenerateRequest, ImageRuntimeInfo};
 use jobs::Jobs;
 use projects::{Project, normalize_roots};
-use runtime::{RuntimeInfo, RuntimeManager, RuntimeUpdateStatus};
+use runtime::{LaunchOptions, RuntimeInfo, RuntimeManager, RuntimeUpdateStatus, Speculative};
 use speech::{SpeechManager, SpeechRecord, SpeechRequest, encode_base64};
 use std::fs;
 use std::path::PathBuf;
@@ -43,6 +45,8 @@ pub struct AppState {
     pub models_root: PathBuf,
     pub hardware: HardwareProfile,
     pub runtime: Arc<RuntimeManager>,
+    /// Second engine process for speech to text, so the chat model stays loaded.
+    pub transcriber: Arc<RuntimeManager>,
     pub image_gen: Arc<ImageGenManager>,
     pub speech: Arc<SpeechManager>,
     pub downloads: Arc<DownloadManager>,
@@ -58,6 +62,7 @@ impl AppState {
         self.approvals.reject_all();
         self.chat.abort();
         self.runtime.stop_server();
+        self.transcriber.stop_server();
         self.image_gen.abort();
         self.speech.abort();
     }
@@ -89,6 +94,8 @@ async fn install_runtime(
 ) -> Result<RuntimeInfo, String> {
     let _job = state.jobs.start();
     let settings = state.storage.load_settings();
+    // Windows cannot replace the engine files while they are in use.
+    state.transcriber.stop_server();
     state
         .runtime
         .install_latest(&app, &state.hardware, &settings.gpu_backend)
@@ -113,7 +120,7 @@ fn download_model(
         .find(|e| e.model.id == model_id)
         .ok_or_else(|| format!("Unknown model id: {model_id}"))?;
 
-    if entry.installed {
+    if entry.installed && entry.missing_optional_bytes == 0 {
         return Ok(());
     }
 
@@ -137,6 +144,13 @@ fn delete_model(state: State<'_, AppState>, model_id: String) -> Result<(), Stri
         && active_id == model_id
     {
         state.runtime.stop_server();
+    }
+    if state
+        .transcriber
+        .active_endpoint()
+        .is_some_and(|(_, active_id)| active_id == model_id)
+    {
+        state.transcriber.stop_server();
     }
 
     let mut custom = state.storage.load_custom_models();
@@ -209,6 +223,9 @@ fn import_local_gguf(
         repo_id: "local".into(),
         files: Vec::new(),
         is_custom: true,
+        speculative: None,
+        always_reasons: false,
+        min_engine_build: None,
         local_path: Some(file_path),
     };
 
@@ -271,8 +288,12 @@ fn add_custom_hf_model(
             url: trimmed_url,
             size_bytes: 0,
             role: None,
+            optional: false,
         }],
         is_custom: true,
+        speculative: None,
+        always_reasons: false,
+        min_engine_build: None,
         local_path: None,
     };
 
@@ -305,8 +326,33 @@ async fn load_model(state: State<'_, AppState>, model_id: String) -> Result<Runt
     let entry = resolve_installed_entry(&state.models_root, &model)
         .ok_or_else(|| "Model weights are not downloaded yet.".to_string())?;
 
+    state.runtime.require_build(model.min_engine_build)?;
+
     let settings = state.storage.load_settings();
     let ctx_size = settings.context_size.min(model.default_ctx_size.max(8_192));
+    let draft = resolve_role_file(&state.models_root, &model, "draft");
+    let draft_mb = draft
+        .as_ref()
+        .and_then(|path| fs::metadata(path).ok())
+        .map_or(0, |meta| meta.len() / (1024 * 1024));
+    let needs_draft_file = model
+        .files
+        .iter()
+        .any(|f| f.role.as_deref() == Some("draft"));
+    let speculative = model
+        .speculative
+        .clone()
+        .filter(|_| settings.gpu_backend != "cpu" && (draft.is_some() || !needs_draft_file))
+        .filter(|_| {
+            has_room_for_drafting(
+                &state.hardware,
+                model.min_vram_mb,
+                model.min_ram_mb,
+                model.supports_hybrid_ram,
+                draft_mb,
+            )
+        })
+        .map(|spec_type| Speculative { spec_type, draft });
     let gpu_layers = if settings.gpu_backend == "cpu" {
         "0"
     } else {
@@ -315,7 +361,16 @@ async fn load_model(state: State<'_, AppState>, model_id: String) -> Result<Runt
 
     state
         .runtime
-        .start_model(&model.id, &entry, ctx_size, gpu_layers)
+        .start_model(
+            &model.id,
+            &entry,
+            LaunchOptions {
+                ctx_size: Some(ctx_size),
+                gpu_layers: gpu_layers.to_string(),
+                mmproj: resolve_role_file(&state.models_root, &model, "mmproj"),
+                speculative,
+            },
+        )
         .await
 }
 
@@ -394,16 +449,28 @@ async fn send_message(
     state: State<'_, AppState>,
     conversation_id: String,
     prompt: String,
+    images: Vec<String>,
 ) -> Result<Conversation, String> {
+    if !images.iter().all(|url| is_image_data_url(url)) {
+        return Err("Only JPEG and PNG images can be attached.".to_string());
+    }
     let (endpoint, model_id) = state.runtime.active_endpoint().ok_or_else(|| {
         "No model is loaded. Load a model from the Model Library first.".to_string()
     })?;
+
+    let traits = ModelTraits {
+        supports_images: state.runtime.status().supports_images,
+        always_reasons: catalog::builtin_catalog()
+            .iter()
+            .any(|m| m.id == model_id && m.always_reasons),
+    };
 
     let mut conv = state.storage.get_conversation(&conversation_id)?;
     let user_msg = ChatMessage {
         id: Uuid::new_v4().to_string(),
         role: "user".to_string(),
         content: prompt.clone(),
+        images,
         reasoning: None,
         model_id: None,
         tokens_per_sec: None,
@@ -445,6 +512,7 @@ async fn send_message(
             &approvals,
             &endpoint,
             &model_id,
+            traits,
             &conv_snapshot,
             project_roots.as_deref(),
             token,
@@ -798,6 +866,7 @@ pub fn run() {
 
             let hw = detect_hardware()?;
             let runtime = Arc::new(RuntimeManager::new(&app_data_dir));
+            let transcriber = Arc::new(RuntimeManager::new(&app_data_dir));
             let image_gen = Arc::new(ImageGenManager::new(&app_data_dir));
             let speech = Arc::new(SpeechManager::new(&app_data_dir));
             let downloads = Arc::new(DownloadManager::new());
@@ -810,6 +879,7 @@ pub fn run() {
                 models_root,
                 hardware: hw,
                 runtime,
+                transcriber,
                 image_gen,
                 speech,
                 downloads,
@@ -868,6 +938,9 @@ pub fn run() {
             abort_speech_synthesis,
             list_speech_records,
             delete_speech_record,
+            transcribe::start_transcription,
+            transcribe::transcribe_clip,
+            transcribe::stop_transcription,
             get_settings,
             save_settings,
             get_data_dir,

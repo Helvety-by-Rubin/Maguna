@@ -26,6 +26,8 @@ pub struct RuntimeInfo {
     pub running: bool,
     pub active_model_id: Option<String>,
     pub port: Option<u16>,
+    /// The loaded model can read images.
+    pub supports_images: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -58,6 +60,64 @@ pub struct RunningServer {
     pub child: Child,
     pub port: u16,
     pub model_id: String,
+    pub supports_images: bool,
+}
+
+/// How to start a model. Everything but the model file is optional.
+#[derive(Debug, Clone, Default)]
+pub struct LaunchOptions {
+    pub ctx_size: Option<u32>,
+    pub gpu_layers: String,
+    pub mmproj: Option<PathBuf>,
+    pub speculative: Option<Speculative>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Speculative {
+    pub spec_type: String,
+    /// Separate draft model. Without it, the draft layer is part of the model.
+    pub draft: Option<PathBuf>,
+}
+
+impl LaunchOptions {
+    fn args(&self) -> Vec<String> {
+        let mut args = vec!["-ngl".to_string(), self.gpu_layers.clone()];
+        if let Some(ctx) = self.ctx_size {
+            args.extend(["--ctx-size".to_string(), ctx.to_string()]);
+        }
+        if let Some(mmproj) = &self.mmproj {
+            args.extend([
+                "--mmproj".to_string(),
+                mmproj.to_string_lossy().into_owned(),
+            ]);
+        }
+        if let Some(spec) = &self.speculative {
+            // DFlash drafts whole blocks; the built-in draft layers lose accuracy after two tokens.
+            let max = if spec.spec_type == "draft-mtp" {
+                "2"
+            } else {
+                "15"
+            };
+            args.extend([
+                "--spec-type".to_string(),
+                spec.spec_type.clone(),
+                "--spec-draft-n-max".to_string(),
+                max.to_string(),
+            ]);
+            if let Some(draft) = &spec.draft {
+                args.extend([
+                    "--spec-draft-model".to_string(),
+                    draft.to_string_lossy().into_owned(),
+                ]);
+            }
+        }
+        args
+    }
+}
+
+/// Reads the build number from a llama.cpp release tag such as "b13489".
+fn build_number(version: &str) -> Option<u32> {
+    version.strip_prefix('b')?.parse().ok()
 }
 
 pub struct RuntimeManager {
@@ -119,6 +179,7 @@ impl RuntimeManager {
         let mut running = false;
         let mut active_model_id = None;
         let mut port = None;
+        let mut supports_images = false;
 
         if let Some(srv) = active_guard.as_mut() {
             match srv.child.try_wait() {
@@ -126,6 +187,7 @@ impl RuntimeManager {
                     running = true;
                     active_model_id = Some(srv.model_id.clone());
                     port = Some(srv.port);
+                    supports_images = srv.supports_images;
                 }
                 _ => {
                     *active_guard = None;
@@ -141,6 +203,20 @@ impl RuntimeManager {
             running,
             active_model_id,
             port,
+            supports_images,
+        }
+    }
+
+    /// Fails when the installed engine is too old for a model.
+    pub fn require_build(&self, min_build: Option<u32>) -> Result<(), String> {
+        let installed = self
+            .read_metadata()
+            .and_then(|meta| build_number(&meta.version));
+        match (min_build, installed) {
+            (Some(min), Some(build)) if build < min => Err(format!(
+                "This model needs local engine b{min} or newer, and b{build} is installed. Update the Inference Engine in Models."
+            )),
+            _ => Ok(()),
         }
     }
 
@@ -357,18 +433,35 @@ impl RuntimeManager {
         &self,
         model_id: &str,
         entry_gguf_path: &Path,
-        ctx_size: u32,
-        gpu_layers: &str,
+        options: LaunchOptions,
     ) -> Result<RuntimeInfo, String> {
+        let result = self.launch(model_id, entry_gguf_path, &options).await;
+        if matches!(result, Err(LaunchError::Exited(_))) && options.speculative.is_some() {
+            // Drafting is only a speed-up, so a model that fails with it still gets a plain start.
+            let plain = LaunchOptions {
+                speculative: None,
+                ..options
+            };
+            return self
+                .launch(model_id, entry_gguf_path, &plain)
+                .await
+                .map_err(LaunchError::into_message);
+        }
+        result.map_err(LaunchError::into_message)
+    }
+
+    async fn launch(
+        &self,
+        model_id: &str,
+        entry_gguf_path: &Path,
+        options: &LaunchOptions,
+    ) -> Result<RuntimeInfo, LaunchError> {
         let bin = self
             .binary_path()
             .ok_or_else(|| "Local inference runtime is not installed yet.".to_string())?;
 
         if !entry_gguf_path.exists() {
-            return Err(format!(
-                "Model file not found: {}",
-                entry_gguf_path.display()
-            ));
+            return Err(format!("Model file not found: {}", entry_gguf_path.display()).into());
         }
 
         self.stop_server();
@@ -385,13 +478,10 @@ impl RuntimeManager {
                 "127.0.0.1",
                 "--port",
                 &port.to_string(),
-                "--ctx-size",
-                &ctx_size.to_string(),
-                "-ngl",
-                gpu_layers,
                 "--jinja",
                 "--no-webui",
             ])
+            .args(options.args())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
 
@@ -411,6 +501,7 @@ impl RuntimeManager {
                 child,
                 port,
                 model_id: model_id.to_string(),
+                supports_images: options.mmproj.is_some(),
             });
         }
 
@@ -425,7 +516,9 @@ impl RuntimeManager {
         loop {
             if start.elapsed() > Duration::from_secs(90) {
                 self.stop_server();
-                return Err("Timed out waiting for local model server to load.".to_string());
+                return Err("Timed out waiting for local model server to load."
+                    .to_string()
+                    .into());
             }
 
             {
@@ -433,12 +526,12 @@ impl RuntimeManager {
                 if let Some(srv) = guard.as_mut() {
                     if let Ok(Some(exit_status)) = srv.child.try_wait() {
                         *guard = None;
-                        return Err(format!(
+                        return Err(LaunchError::Exited(format!(
                             "Model server exited unexpectedly ({exit_status}). The model may exceed available GPU/system memory."
-                        ));
+                        )));
                     }
                 } else {
-                    return Err("Model loading was cancelled.".to_string());
+                    return Err("Model loading was cancelled.".to_string().into());
                 }
             }
 
@@ -452,6 +545,26 @@ impl RuntimeManager {
         }
 
         Ok(self.status())
+    }
+}
+
+enum LaunchError {
+    /// The server started, then quit before it was ready.
+    Exited(String),
+    Other(String),
+}
+
+impl LaunchError {
+    fn into_message(self) -> String {
+        match self {
+            Self::Exited(message) | Self::Other(message) => message,
+        }
+    }
+}
+
+impl From<String> for LaunchError {
+    fn from(message: String) -> Self {
+        Self::Other(message)
     }
 }
 
@@ -671,6 +784,43 @@ mod tests {
     use super::*;
     use std::io::Write;
     use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
+
+    #[test]
+    fn launch_options_only_pass_what_is_set() {
+        let plain = LaunchOptions {
+            gpu_layers: "auto".into(),
+            ..Default::default()
+        };
+        assert_eq!(plain.args(), ["-ngl", "auto"]);
+
+        let full = LaunchOptions {
+            ctx_size: Some(8_192),
+            gpu_layers: "auto".into(),
+            mmproj: Some("vision.gguf".into()),
+            speculative: Some(Speculative {
+                spec_type: "draft-dflash".into(),
+                draft: Some("draft.gguf".into()),
+            }),
+        };
+        let args = full.args().join(" ");
+        assert!(args.contains("--ctx-size 8192"));
+        assert!(args.contains("--mmproj vision.gguf"));
+        assert!(args.contains("--spec-type draft-dflash --spec-draft-n-max 15"));
+        assert!(args.contains("--spec-draft-model draft.gguf"));
+    }
+
+    #[test]
+    fn old_engines_are_refused_for_newer_models() {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = RuntimeManager::new(dir.path());
+        assert!(runtime.require_build(Some(13_489)).is_ok());
+
+        let meta = r#"{"version":"b13075","backend":"cuda","binary_rel_path":"bin/x"}"#;
+        fs::write(runtime.metadata_path(), meta).unwrap();
+        assert!(runtime.require_build(None).is_ok());
+        assert!(runtime.require_build(Some(13_075)).is_ok());
+        assert!(runtime.require_build(Some(13_489)).is_err());
+    }
 
     #[test]
     fn extract_archive_unpacks_zip_and_skips_escaping_paths() {

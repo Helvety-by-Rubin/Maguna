@@ -10,6 +10,7 @@ pub enum ModelCapability {
     Chat,
     Image,
     Speech,
+    Transcription,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -21,9 +22,12 @@ pub struct ModelFileSpec {
     pub url: String,
     /// Expected size in bytes (approximate, for UI display before HEAD)
     pub size_bytes: u64,
-    /// Optional component role for multi-file models ("model", "mmproj", "diffusion", "llm", "vae")
+    /// Optional component role for multi-file models ("model", "mmproj", "draft", "diffusion", "llm", "vae")
     #[serde(default)]
     pub role: Option<String>,
+    /// The model works without this file; it only adds image input or speed.
+    #[serde(default)]
+    pub optional: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -50,6 +54,15 @@ pub struct CatalogModel {
     pub repo_id: String,
     pub files: Vec<ModelFileSpec>,
     pub is_custom: bool,
+    /// llama-server `--spec-type` for faster replies. Without a "draft" file, the draft layer is in the model itself.
+    #[serde(default)]
+    pub speculative: Option<String>,
+    /// The model cannot answer without thinking first, so "Direct" uses the lowest effort.
+    #[serde(default)]
+    pub always_reasons: bool,
+    /// First llama.cpp build that can run the model
+    #[serde(default)]
+    pub min_engine_build: Option<u32>,
     /// Optional local absolute path for imported .gguf files
     pub local_path: Option<String>,
 }
@@ -64,10 +77,22 @@ pub struct ModelCatalogEntry {
     pub entry_path: Option<String>,
     pub fit: ModelFit,
     pub recommended: bool,
+    /// Size of optional files that an installed model does not have yet
+    pub missing_optional_bytes: u64,
 }
 
 fn hf_url(repo: &str, path: &str) -> String {
     format!("https://huggingface.co/{repo}/resolve/main/{path}?download=true")
+}
+
+fn optional_file(repo: &str, path: &str, size_bytes: u64, role: &str) -> ModelFileSpec {
+    ModelFileSpec {
+        filename: path.rsplit('/').next().unwrap_or(path).to_string(),
+        url: hf_url(repo, path),
+        size_bytes,
+        role: Some(role.into()),
+        optional: true,
+    }
 }
 
 pub fn builtin_catalog() -> Vec<CatalogModel> {
@@ -90,13 +115,25 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
             supports_reasoning: true,
             default_ctx_size: 16_384,
             repo_id: "unsloth/Qwen3.5-4B-GGUF".into(),
-            files: vec![ModelFileSpec {
-                filename: "Qwen3.5-4B-IQ4_NL.gguf".into(),
-                url: hf_url("unsloth/Qwen3.5-4B-GGUF", "Qwen3.5-4B-IQ4_NL.gguf"),
-                size_bytes: 2_577_000_000,
-                role: None,
-            }],
+            files: vec![
+                ModelFileSpec {
+                    filename: "Qwen3.5-4B-IQ4_NL.gguf".into(),
+                    url: hf_url("unsloth/Qwen3.5-4B-GGUF", "Qwen3.5-4B-IQ4_NL.gguf"),
+                    size_bytes: 2_577_000_000,
+                    role: None,
+                    optional: false,
+                },
+                optional_file(
+                    "unsloth/Qwen3.5-4B-GGUF",
+                    "mmproj-BF16.gguf",
+                    675_569_344,
+                    "mmproj",
+                ),
+            ],
             is_custom: false,
+            speculative: None,
+            always_reasons: false,
+            min_engine_build: None,
             local_path: None,
         },
         CatalogModel {
@@ -117,13 +154,25 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
             supports_reasoning: true,
             default_ctx_size: 16_384,
             repo_id: "unsloth/gemma-4-E4B-it-GGUF".into(),
-            files: vec![ModelFileSpec {
-                filename: "gemma-4-E4B-it-Q4_K_M.gguf".into(),
-                url: hf_url("unsloth/gemma-4-E4B-it-GGUF", "gemma-4-E4B-it-Q4_K_M.gguf"),
-                size_bytes: 4_982_000_000,
-                role: None,
-            }],
+            files: vec![
+                ModelFileSpec {
+                    filename: "gemma-4-E4B-it-Q4_K_M.gguf".into(),
+                    url: hf_url("unsloth/gemma-4-E4B-it-GGUF", "gemma-4-E4B-it-Q4_K_M.gguf"),
+                    size_bytes: 4_982_000_000,
+                    role: None,
+                    optional: false,
+                },
+                optional_file(
+                    "unsloth/gemma-4-E4B-it-GGUF",
+                    "mmproj-BF16.gguf",
+                    991_552_320,
+                    "mmproj",
+                ),
+            ],
             is_custom: false,
+            speculative: None,
+            always_reasons: false,
+            min_engine_build: None,
             local_path: None,
         },
         CatalogModel {
@@ -144,13 +193,25 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
             supports_reasoning: true,
             default_ctx_size: 16_384,
             repo_id: "unsloth/Qwen3.5-9B-GGUF".into(),
-            files: vec![ModelFileSpec {
-                filename: "Qwen3.5-9B-Q4_K_M.gguf".into(),
-                url: hf_url("unsloth/Qwen3.5-9B-GGUF", "Qwen3.5-9B-Q4_K_M.gguf"),
-                size_bytes: 5_680_000_000,
-                role: None,
-            }],
+            files: vec![
+                ModelFileSpec {
+                    filename: "Qwen3.5-9B-Q4_K_M.gguf".into(),
+                    url: hf_url("unsloth/Qwen3.5-9B-GGUF", "Qwen3.5-9B-Q4_K_M.gguf"),
+                    size_bytes: 5_680_000_000,
+                    role: None,
+                    optional: false,
+                },
+                optional_file(
+                    "unsloth/Qwen3.5-9B-GGUF",
+                    "mmproj-BF16.gguf",
+                    921_705_024,
+                    "mmproj",
+                ),
+            ],
             is_custom: false,
+            speculative: None,
+            always_reasons: false,
+            min_engine_build: None,
             local_path: None,
         },
         CatalogModel {
@@ -171,13 +232,25 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
             supports_reasoning: true,
             default_ctx_size: 16_384,
             repo_id: "unsloth/gemma-4-12b-it-GGUF".into(),
-            files: vec![ModelFileSpec {
-                filename: "gemma-4-12b-it-Q4_K_M.gguf".into(),
-                url: hf_url("unsloth/gemma-4-12b-it-GGUF", "gemma-4-12b-it-Q4_K_M.gguf"),
-                size_bytes: 7_119_000_000,
-                role: None,
-            }],
+            files: vec![
+                ModelFileSpec {
+                    filename: "gemma-4-12b-it-Q4_K_M.gguf".into(),
+                    url: hf_url("unsloth/gemma-4-12b-it-GGUF", "gemma-4-12b-it-Q4_K_M.gguf"),
+                    size_bytes: 7_119_000_000,
+                    role: None,
+                    optional: false,
+                },
+                optional_file(
+                    "unsloth/gemma-4-12b-it-GGUF",
+                    "mmproj-BF16.gguf",
+                    175_115_840,
+                    "mmproj",
+                ),
+            ],
             is_custom: false,
+            speculative: None,
+            always_reasons: false,
+            min_engine_build: None,
             local_path: None,
         },
         CatalogModel {
@@ -198,13 +271,25 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
             supports_reasoning: true,
             default_ctx_size: 16_384,
             repo_id: "unsloth/Qwen3.5-9B-GGUF".into(),
-            files: vec![ModelFileSpec {
-                filename: "Qwen3.5-9B-Q8_0.gguf".into(),
-                url: hf_url("unsloth/Qwen3.5-9B-GGUF", "Qwen3.5-9B-Q8_0.gguf"),
-                size_bytes: 9_524_000_000,
-                role: None,
-            }],
+            files: vec![
+                ModelFileSpec {
+                    filename: "Qwen3.5-9B-Q8_0.gguf".into(),
+                    url: hf_url("unsloth/Qwen3.5-9B-GGUF", "Qwen3.5-9B-Q8_0.gguf"),
+                    size_bytes: 9_524_000_000,
+                    role: None,
+                    optional: false,
+                },
+                optional_file(
+                    "unsloth/Qwen3.5-9B-GGUF",
+                    "mmproj-BF16.gguf",
+                    921_705_024,
+                    "mmproj",
+                ),
+            ],
             is_custom: false,
+            speculative: None,
+            always_reasons: false,
+            min_engine_build: None,
             local_path: None,
         },
         CatalogModel {
@@ -234,6 +319,7 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
                     ),
                     size_bytes: 20_519_000_000,
                     role: None,
+                    optional: false,
                 },
                 ModelFileSpec {
                     filename: "Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf".into(),
@@ -243,9 +329,19 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
                     ),
                     size_bytes: 11_521_000_000,
                     role: None,
+                    optional: false,
                 },
+                optional_file(
+                    "unsloth/Qwen4-35B-A3B-GGUF",
+                    "mmproj-BF16.gguf",
+                    902_822_144,
+                    "mmproj",
+                ),
             ],
             is_custom: false,
+            speculative: Some("draft-mtp".into()),
+            always_reasons: false,
+            min_engine_build: None,
             local_path: None,
         },
         CatalogModel {
@@ -275,6 +371,7 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
                     ),
                     size_bytes: 23_665_000_000,
                     role: None,
+                    optional: false,
                 },
                 ModelFileSpec {
                     filename: "Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf".into(),
@@ -284,9 +381,67 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
                     ),
                     size_bytes: 11_521_000_000,
                     role: None,
+                    optional: false,
                 },
+                optional_file(
+                    "unsloth/Qwen4-35B-A3B-GGUF",
+                    "mmproj-BF16.gguf",
+                    902_822_144,
+                    "mmproj",
+                ),
             ],
             is_custom: false,
+            speculative: Some("draft-mtp".into()),
+            always_reasons: false,
+            min_engine_build: None,
+            local_path: None,
+        },
+        CatalogModel {
+            id: "muse-glimmer-1.5-30b-q4kxl".into(),
+            name: "Muse Glimmer 1.5 30B".into(),
+            family: "Muse Glimmer".into(),
+            capability: ModelCapability::Chat,
+            quantization: "UD-Q4_K_XL".into(),
+            parameters: "30B".into(),
+            license: "Apache 2.0".into(),
+            release_date: Some("2026-12-18".into()),
+            description: "Meta's dense model for coding and tool use. Stronger than Qwen 4 on agentic coding, but slower, and it always thinks before it answers.".into(),
+            tags: vec!["Agentic Coding".into(), "Reasoning".into(), "24 GB VRAM".into()],
+            tier: HardwareTier::Heavy,
+            min_vram_mb: 17_500,
+            min_ram_mb: 8_000,
+            supports_hybrid_ram: false,
+            supports_reasoning: true,
+            default_ctx_size: 16_384,
+            repo_id: "unsloth/Muse-Glimmer-1.5-30B-GGUF".into(),
+            files: vec![
+                ModelFileSpec {
+                    filename: "Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf".into(),
+                    url: hf_url(
+                        "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+                        "Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf",
+                    ),
+                    size_bytes: 15_686_273_120,
+                    role: None,
+                    optional: false,
+                },
+                optional_file(
+                    "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+                    "mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf",
+                    2_055_298_080,
+                    "mmproj",
+                ),
+                optional_file(
+                    "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+                    "dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf",
+                    1_883_987_232,
+                    "draft",
+                ),
+            ],
+            is_custom: false,
+            speculative: Some("draft-dflash".into()),
+            always_reasons: true,
+            min_engine_build: Some(13_489),
             local_path: None,
         },
         CatalogModel {
@@ -313,6 +468,7 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
                     url: hf_url("leejet/Z-Image-Turbo-GGUF", "z_image_turbo-Q4_K.gguf"),
                     size_bytes: 3_864_250_304,
                     role: Some("diffusion".into()),
+                    optional: false,
                 },
                 ModelFileSpec {
                     filename: "Qwen3-4B-Instruct-2507-Q4_K_M.gguf".into(),
@@ -322,15 +478,20 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
                     ),
                     size_bytes: 2_497_281_120,
                     role: Some("llm".into()),
+                    optional: false,
                 },
                 ModelFileSpec {
                     filename: "ae.safetensors".into(),
                     url: hf_url("Comfy-Org/z_image_turbo", "split_files/vae/ae.safetensors"),
                     size_bytes: 335_304_388,
                     role: Some("vae".into()),
+                    optional: false,
                 },
             ],
             is_custom: false,
+            speculative: None,
+            always_reasons: false,
+            min_engine_build: None,
             local_path: None,
         },
         CatalogModel {
@@ -357,15 +518,20 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
                     url: hf_url("ggml-org/Kokoro-82M-GGUF", "Kokoro-82M-F32.gguf"),
                     size_bytes: 61_774_240,
                     role: Some("model".into()),
+                    optional: false,
                 },
                 ModelFileSpec {
                     filename: "mmproj-Kokoro-82M-F16.gguf".into(),
                     url: hf_url("ggml-org/Kokoro-82M-GGUF", "mmproj-Kokoro-82M-F16.gguf"),
                     size_bytes: 208_456_512,
                     role: Some("mmproj".into()),
+                    optional: false,
                 },
             ],
             is_custom: false,
+            speculative: None,
+            always_reasons: false,
+            min_engine_build: None,
             local_path: None,
         },
         CatalogModel {
@@ -395,6 +561,7 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
                     ),
                     size_bytes: 1_035_965_280,
                     role: Some("model".into()),
+                    optional: false,
                 },
                 ModelFileSpec {
                     filename: "mmproj-Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf".into(),
@@ -404,9 +571,59 @@ pub fn builtin_catalog() -> Vec<CatalogModel> {
                     ),
                     size_bytes: 446_422_912,
                     role: Some("mmproj".into()),
+                    optional: false,
                 },
             ],
             is_custom: false,
+            speculative: None,
+            always_reasons: false,
+            min_engine_build: None,
+            local_path: None,
+        },
+        CatalogModel {
+            id: "cohere-transcribe-2-q8".into(),
+            name: "Cohere Transcribe 2.0".into(),
+            family: "Cohere Transcribe".into(),
+            capability: ModelCapability::Transcription,
+            quantization: "Q8_0".into(),
+            parameters: "2B".into(),
+            license: "Apache 2.0".into(),
+            release_date: None,
+            description: "Turns recordings into text in 14 languages, including English, German, French, and Italian. Detects the language on its own.".into(),
+            tags: vec!["Speech to Text".into(), "14 Languages".into()],
+            tier: HardwareTier::Light,
+            min_vram_mb: 2_800,
+            min_ram_mb: 4_000,
+            supports_hybrid_ram: false,
+            supports_reasoning: false,
+            default_ctx_size: 0,
+            repo_id: "ggml-org/cohere-transcribe-2.0-GGUF".into(),
+            files: vec![
+                ModelFileSpec {
+                    filename: "cohere-transcribe-2.0-Q8_0.gguf".into(),
+                    url: hf_url(
+                        "ggml-org/cohere-transcribe-2.0-GGUF",
+                        "cohere-transcribe-2.0-Q8_0.gguf",
+                    ),
+                    size_bytes: 160_930_880,
+                    role: Some("model".into()),
+                    optional: false,
+                },
+                ModelFileSpec {
+                    filename: "mmproj-cohere-transcribe-2.0-Q8_0.gguf".into(),
+                    url: hf_url(
+                        "ggml-org/cohere-transcribe-2.0-GGUF",
+                        "mmproj-cohere-transcribe-2.0-Q8_0.gguf",
+                    ),
+                    size_bytes: 2_105_130_240,
+                    role: Some("mmproj".into()),
+                    optional: false,
+                },
+            ],
+            is_custom: false,
+            speculative: None,
+            always_reasons: false,
+            min_engine_build: Some(13_189),
             local_path: None,
         },
     ]
@@ -427,7 +644,11 @@ pub fn resolve_installed_entry(models_root: &Path, model: &CatalogModel) -> Opti
     }
 
     let dir = model_dir(models_root, &model.id);
-    let all_present = model.files.iter().all(|f| dir.join(&f.filename).exists());
+    let all_present = model
+        .files
+        .iter()
+        .filter(|f| !f.optional)
+        .all(|f| dir.join(&f.filename).exists());
 
     if all_present {
         Some(dir.join(&model.files[0].filename))
@@ -473,6 +694,18 @@ pub fn build_catalog_view(
                 && model.tier == hw.recommended_tier
                 && matches!(fit, ModelFit::Optimal | ModelFit::Hybrid);
 
+            let missing_optional_bytes = if installed {
+                let dir = model_dir(models_root, &model.id);
+                model
+                    .files
+                    .iter()
+                    .filter(|f| f.optional && !dir.join(&f.filename).exists())
+                    .map(|f| f.size_bytes)
+                    .sum()
+            } else {
+                0
+            };
+
             ModelCatalogEntry {
                 model,
                 total_size_bytes,
@@ -480,6 +713,7 @@ pub fn build_catalog_view(
                 entry_path: entry_path.map(|p| p.to_string_lossy().to_string()),
                 fit,
                 recommended,
+                missing_optional_bytes,
             }
         })
         .collect()
@@ -531,6 +765,25 @@ mod tests {
     }
 
     #[test]
+    fn missing_optional_files_keep_a_model_installed() {
+        let root = tempfile::tempdir().unwrap();
+        let model = builtin_catalog()
+            .into_iter()
+            .find(|m| m.id == "qwen4-35b-a3b-iq4xs")
+            .unwrap();
+        let dir = model_dir(root.path(), &model.id);
+        fs::create_dir_all(&dir).unwrap();
+        for file in model.files.iter().filter(|f| !f.optional) {
+            fs::write(dir.join(&file.filename), b"x").unwrap();
+        }
+        assert!(resolve_installed_entry(root.path(), &model).is_some());
+        assert!(resolve_role_file(root.path(), &model, "mmproj").is_none());
+
+        fs::remove_file(dir.join(&model.files[1].filename)).unwrap();
+        assert!(resolve_installed_entry(root.path(), &model).is_none());
+    }
+
+    #[test]
     fn builtin_catalog_has_unique_ids_and_valid_urls() {
         let catalog = builtin_catalog();
         assert!(catalog.len() >= 6);
@@ -538,6 +791,11 @@ mod tests {
         for m in &catalog {
             assert!(ids.insert(&m.id), "duplicate model id: {}", m.id);
             assert!(!m.files.is_empty(), "model {} has no files", m.id);
+            assert!(
+                !m.files[0].optional,
+                "{} starts with an optional file",
+                m.id
+            );
             for f in &m.files {
                 assert!(f.url.starts_with("https://huggingface.co/"));
                 assert!(

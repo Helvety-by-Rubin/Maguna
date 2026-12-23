@@ -11,6 +11,7 @@ import {
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import type { ModelCatalogEntry, RuntimeInfo, SpeechRecord } from "../types";
+import { TranscribePanel } from "./TranscribePanel";
 
 interface SpeechViewProps {
   models: ModelCatalogEntry[];
@@ -52,6 +53,7 @@ export function SpeechView({
   const [selectedModelId, setSelectedModelId] = useState<string>(
     speechModels[0]?.id ?? ""
   );
+  const [mode, setMode] = useState<"speak" | "transcribe">("speak");
   const [text, setText] = useState("");
   const [voice, setVoice] = useState<string>("af_heart");
   const [language, setLanguage] = useState<string>("en");
@@ -141,15 +143,36 @@ export function SpeechView({
         <div className="flex items-center gap-2.5">
           <Volume2 className="h-4 w-4 text-neutral-500" />
           <h1 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-            Text to Speech
+            Speech
           </h1>
+          <div className="flex rounded-lg border border-neutral-200 bg-neutral-50 p-0.5 dark:border-neutral-800 dark:bg-neutral-900">
+            {(
+              [
+                { id: "speak", label: "Text to Speech" },
+                { id: "transcribe", label: "Speech to Text" },
+              ] as const
+            ).map(({ id, label }) => (
+              <button
+                key={id}
+                onClick={() => setMode(id)}
+                disabled={generating}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                  mode === id
+                    ? "bg-white text-neutral-950 shadow-xs dark:bg-neutral-800 dark:text-neutral-50"
+                    : "text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <span className="rounded-full border border-neutral-200 bg-neutral-50 px-2 py-0.5 text-[10px] font-medium text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900">
             100% local · llama.cpp
           </span>
         </div>
 
         <div className="flex items-center gap-2">
-          {speechModels.length > 0 ? (
+          {mode === "transcribe" ? null : speechModels.length > 0 ? (
             <select
               value={selectedModelId}
               onChange={(e) => setSelectedModelId(e.target.value)}
@@ -173,6 +196,13 @@ export function SpeechView({
       </div>
 
       {/* Main Content */}
+      {mode === "transcribe" ? (
+        <div className="flex-1 overflow-y-auto px-6 py-5">
+          <div className="mx-auto max-w-3xl">
+            <TranscribePanel models={models} runtime={runtime} onGoToModels={onGoToModels} />
+          </div>
+        </div>
+      ) : (
       <div className="flex-1 overflow-y-auto px-6 py-5">
         <div className="mx-auto max-w-3xl space-y-5">
           {error && (
@@ -380,6 +410,7 @@ export function SpeechView({
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

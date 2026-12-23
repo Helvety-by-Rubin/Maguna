@@ -270,6 +270,29 @@ pub fn evaluate_model_fit(
     }
 }
 
+/// Drafting tokens ahead only pays off when the model and the draft fit in GPU memory.
+/// With part of the model in system RAM, it slows normal text down.
+pub fn has_room_for_drafting(
+    hw: &HardwareProfile,
+    min_vram_mb: u64,
+    min_ram_mb: u64,
+    supports_hybrid_ram: bool,
+    extra_mb: u64,
+) -> bool {
+    const HEADROOM_MB: u64 = 1_500;
+    if hw.unified_memory {
+        let host = if supports_hybrid_ram {
+            min_ram_mb / 2
+        } else {
+            0
+        };
+        let usable = (hw.total_ram_mb as f64 * 0.75) as u64;
+        usable >= min_vram_mb + host + extra_mb + HEADROOM_MB
+    } else {
+        hw.gpu_vram_mb.unwrap_or(0) >= min_vram_mb + extra_mb + HEADROOM_MB
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -14,6 +14,9 @@ pub struct ChatMessage {
     pub id: String,
     pub role: String, // "user" | "assistant" | "system"
     pub content: String,
+    /// Attached images as JPEG or PNG data URLs
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<String>,
     pub reasoning: Option<String>,
     pub model_id: Option<String>,
     pub tokens_per_sec: Option<f64>,

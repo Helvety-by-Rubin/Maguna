@@ -46,6 +46,43 @@ pub struct ChatErrorEvent {
     pub error: String,
 }
 
+/// What the loaded model can do, as far as a request depends on it.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ModelTraits {
+    pub supports_images: bool,
+    pub always_reasons: bool,
+}
+
+/// Images are only ever passed as data URLs, so the engine never fetches one from the network.
+pub fn is_image_data_url(url: &str) -> bool {
+    ["data:image/jpeg;base64,", "data:image/png;base64,"]
+        .iter()
+        .any(|prefix| url.starts_with(prefix))
+}
+
+fn message_content(msg: &ChatMessage, supports_images: bool) -> Value {
+    if msg.images.is_empty() {
+        return json!(msg.content);
+    }
+    if !supports_images {
+        return json!(format!(
+            "{}\n\n[{} attached image(s) left out: the loaded model cannot read images.]",
+            msg.content,
+            msg.images.len()
+        ));
+    }
+    let mut parts: Vec<Value> = msg
+        .images
+        .iter()
+        .filter(|url| is_image_data_url(url))
+        .map(|url| json!({ "type": "image_url", "image_url": { "url": url } }))
+        .collect();
+    if !msg.content.is_empty() {
+        parts.push(json!({ "type": "text", "text": msg.content }));
+    }
+    json!(parts)
+}
+
 pub struct ChatController {
     active_token: Arc<Mutex<Option<CancellationToken>>>,
 }
@@ -143,11 +180,13 @@ struct PendingToolCall {
     arguments: String,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn stream_completion(
     app: &AppHandle,
     approvals: &ApprovalManager,
     endpoint: &str,
     model_id: &str,
+    traits: ModelTraits,
     conv: &Conversation,
     project_roots: Option<&[String]>,
     token: CancellationToken,
@@ -166,11 +205,16 @@ pub async fn stream_completion(
     for msg in &conv.messages {
         api_messages.push(json!({
             "role": msg.role,
-            "content": msg.content,
+            "content": message_content(msg, traits.supports_images),
         }));
     }
 
-    let thinking_on = conv.reasoning_effort != "none";
+    let reasoning_effort = if traits.always_reasons && conv.reasoning_effort == "none" {
+        "low"
+    } else {
+        conv.reasoning_effort.as_str()
+    };
+    let thinking_on = reasoning_effort != "none";
     let (temperature, top_p) = if thinking_on {
         (1.0_f64, 0.95_f64)
     } else if conv.preset == "translate" || conv.preset == "code" {
@@ -187,6 +231,9 @@ pub async fn stream_completion(
     let mut full_reasoning = String::new();
     let mut recorded_tools: Vec<ToolCallRecord> = Vec::new();
     let mut total_token_chunks: usize = 0;
+    // The engine's own count: one chunk can hold several drafted tokens.
+    let mut generated_tokens = 0.0_f64;
+    let mut generation_ms = 0.0_f64;
     let started = Instant::now();
     let mut cancelled = false;
 
@@ -204,7 +251,7 @@ pub async fn stream_completion(
             "stream": true,
             "temperature": temperature,
             "top_p": top_p,
-            "reasoning_effort": conv.reasoning_effort,
+            "reasoning_effort": reasoning_effort,
             "chat_template_kwargs": {
                 "enable_thinking": thinking_on,
             }
@@ -282,6 +329,14 @@ pub async fn stream_completion(
 
                                 if let Ok(parsed) = serde_json::from_str::<Value>(data) {
                                     let delta = &parsed["choices"][0]["delta"];
+                                    let timings = &parsed["timings"];
+                                    if let (Some(n), Some(ms)) = (
+                                        timings["predicted_n"].as_f64(),
+                                        timings["predicted_ms"].as_f64(),
+                                    ) {
+                                        generated_tokens += n;
+                                        generation_ms += ms;
+                                    }
 
                                     // Accumulate streamed tool_calls
                                     if let Some(arr) = delta.get("tool_calls").and_then(|v| v.as_array()) {
@@ -443,7 +498,9 @@ pub async fn stream_completion(
     }
 
     let elapsed = started.elapsed().as_secs_f64().max(0.05);
-    let tokens_per_sec = if total_token_chunks > 0 {
+    let tokens_per_sec = if generation_ms > 0.0 {
+        Some((generated_tokens / generation_ms * 10_000.0).round() / 10.0)
+    } else if total_token_chunks > 0 {
         Some((total_token_chunks as f64 / elapsed * 10.0).round() / 10.0)
     } else {
         None
@@ -453,6 +510,7 @@ pub async fn stream_completion(
         id: message_id,
         role: "assistant".to_string(),
         content: full_content.trim().to_string(),
+        images: Vec::new(),
         reasoning: if full_reasoning.trim().is_empty() {
             None
         } else {
@@ -498,6 +556,32 @@ fn split_inline_think(chunk: &str, in_think: &mut bool) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn images_are_sent_only_to_models_that_read_them() {
+        let msg = ChatMessage {
+            id: "1".into(),
+            role: "user".into(),
+            content: "What is this?".into(),
+            images: vec![
+                "data:image/jpeg;base64,AAAA".into(),
+                "https://example.com/a.jpg".into(),
+            ],
+            reasoning: None,
+            model_id: None,
+            tokens_per_sec: None,
+            tool_calls: Vec::new(),
+            created_at: String::new(),
+        };
+        let parts = message_content(&msg, true);
+        assert_eq!(parts.as_array().unwrap().len(), 2);
+        assert_eq!(parts[0]["image_url"]["url"], "data:image/jpeg;base64,AAAA");
+        assert_eq!(parts[1]["text"], "What is this?");
+
+        let text = message_content(&msg, false);
+        assert!(text.as_str().unwrap().contains("left out"));
+        assert!(!text.as_str().unwrap().contains("base64"));
+    }
 
     #[test]
     fn inline_think_splitter_separates_reasoning() {

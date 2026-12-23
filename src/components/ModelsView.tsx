@@ -82,6 +82,15 @@ const FIT_BADGE: Record<ModelFit, { label: string; className: string }> = {
   },
 };
 
+const isSpeech = (m: ModelCatalogEntry) =>
+  m.capability === "speech" || m.capability === "transcription";
+
+/** What the optional files of a model add, for its download button. */
+function extrasLabel(model: ModelCatalogEntry): string {
+  const roles = model.files.filter((f) => f.optional).map((f) => f.role);
+  return roles.includes("draft") ? "Add image input and faster replies" : "Add image input";
+}
+
 function formatReleaseDate(iso: string): string {
   const [year, month, day] = iso.split("-").map(Number);
   if (!year || !month || !day) return iso;
@@ -133,7 +142,7 @@ export function ModelsView({
   const visibleModels = models.filter((m) => {
     if (filter === "chat") return m.capability === "chat";
     if (filter === "image") return m.capability === "image";
-    if (filter === "speech") return m.capability === "speech";
+    if (filter === "speech") return isSpeech(m);
     if (filter === "installed") return m.installed;
     return true;
   });
@@ -246,12 +255,12 @@ export function ModelsView({
                 {!(installingRuntime && runtimeProgress) && (
                   <p className="text-xs leading-relaxed text-neutral-500">
                     {!runtime?.installed
-                      ? `Auto-fetches the ${hardware?.recommendedBackend.toUpperCase() ?? ""} binary for Chat, Code, and Speech (TTS) models.`
+                      ? `Auto-fetches the ${hardware?.recommendedBackend.toUpperCase() ?? ""} binary for Chat, Code, and Speech models.`
                       : runtimeUpdate?.backendChanged
                         ? `Settings changed to ${runtimeUpdate.targetBackend.toUpperCase()}. Switch engine binary to apply.`
                         : runtimeUpdate?.updateAvailable
                           ? `New release ${runtimeUpdate.latestVersion} is available (replaces current binary).`
-                          : "Powers Chat, Code, and Speech (TTS) models offline on your hardware."}
+                          : "Powers Chat, Code, and Speech models offline on your hardware."}
                   </p>
                 )}
               </div>
@@ -448,7 +457,7 @@ export function ModelsView({
                   },
                   {
                     id: "speech",
-                    label: `Speech (${models.filter((m) => m.capability === "speech").length})`,
+                    label: `Speech (${models.filter(isSpeech).length})`,
                   },
                   {
                     id: "installed",
@@ -501,7 +510,9 @@ export function ModelsView({
                       </span>
                       {model.capability !== "chat" && (
                         <span className="rounded-full border border-neutral-200 bg-neutral-100 px-2 py-0.5 text-[10px] font-medium uppercase text-neutral-700 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
-                          {model.capability}
+                          {model.capability === "transcription"
+                            ? "Speech to text"
+                            : model.capability}
                         </span>
                       )}
                       <span
@@ -567,7 +578,7 @@ export function ModelsView({
                             <ImageIcon className="h-3.5 w-3.5" />
                             Open Image
                           </button>
-                        ) : model.capability === "speech" ? (
+                        ) : isSpeech(model) ? (
                           <button
                             onClick={onOpenSpeechTab}
                             className="flex items-center gap-1.5 rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-neutral-200"
@@ -642,6 +653,26 @@ export function ModelsView({
                     )}
                   </div>
                 </div>
+
+                {model.installed && model.missingOptionalBytes > 0 && !isDownloading && (
+                  <button
+                    onClick={() => onDownloadModel(model.id)}
+                    className="mt-3 flex items-center gap-1.5 rounded-md border border-neutral-200 px-2.5 py-1.5 text-xs font-medium text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    {extrasLabel(model)} ({formatBytes(model.missingOptionalBytes)})
+                  </button>
+                )}
+
+                {isDownloading && model.installed && (
+                  <button
+                    onClick={() => onCancelDownload(model.id)}
+                    className="mt-3 flex items-center gap-1.5 rounded-md border border-neutral-200 px-2.5 py-1.5 text-xs font-medium text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Cancel Download
+                  </button>
+                )}
 
                 {/* Live download progress */}
                 {isDownloading && dl && (

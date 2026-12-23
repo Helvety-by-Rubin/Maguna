@@ -1,7 +1,7 @@
 export type HardwareTier = "light" | "balanced" | "heavy";
 export type GpuVendor = "nvidia" | "apple" | "amd" | "intel" | "unknown";
 export type ModelFit = "optimal" | "hybrid" | "tight" | "too_large";
-export type ModelCapability = "chat" | "image" | "speech";
+export type ModelCapability = "chat" | "image" | "speech" | "transcription";
 export type NavTab = "chat" | "projects" | "image" | "speech" | "models";
 export type TaskPreset = "chat" | "translate" | "qa" | "code";
 export type ReasoningEffort = "none" | "low" | "high";
@@ -29,6 +29,7 @@ export interface RuntimeInfo {
   running: boolean;
   activeModelId: string | null;
   port: number | null;
+  supportsImages: boolean;
 }
 
 export interface RuntimeUpdateStatus {
@@ -51,6 +52,7 @@ export interface ModelFileSpec {
   url: string;
   sizeBytes: number;
   role?: string | null;
+  optional: boolean;
 }
 
 export interface ModelCatalogEntry {
@@ -73,12 +75,14 @@ export interface ModelCatalogEntry {
   repoId: string;
   files: ModelFileSpec[];
   isCustom: boolean;
+  alwaysReasons: boolean;
   localPath: string | null;
   totalSizeBytes: number;
   installed: boolean;
   entryPath: string | null;
   fit: ModelFit;
   recommended: boolean;
+  missingOptionalBytes: number;
 }
 
 export interface DownloadProgressEvent {
@@ -128,6 +132,7 @@ export interface ChatMessage {
   id: string;
   role: "user" | "assistant" | "system";
   content: string;
+  images?: string[];
   reasoning: string | null;
   modelId: string | null;
   tokensPerSec: number | null;
