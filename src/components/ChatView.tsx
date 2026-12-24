@@ -129,6 +129,8 @@ export function ChatView({
     (m) => m.installed && m.capability === "chat"
   );
   const isReady = Boolean(runtime?.running && runtime.activeModelId);
+  const canLoadModel = Boolean(runtime?.installed) && installedModels.length > 0;
+  const loadingModel = models.find((m) => m.id === loadingModelId);
   const preset: TaskPreset = conversation?.preset ?? "chat";
   const targetLang = conversation?.targetLanguage ?? "English";
   const supportsImages = isReady && Boolean(runtime?.supportsImages);
@@ -413,7 +415,11 @@ export function ChatView({
                           ? `Coding in ${activeProject.name}`
                           : "Select a project for Code mode"
                         : "Ready on your device"
-                  : "Set up your local model"}
+                  : loadingModel
+                    ? `Loading ${loadingModel.name}`
+                    : canLoadModel
+                      ? "Choose a model to start"
+                      : "Set up your local model"}
               </h1>
               <p className="mt-1.5 max-w-md text-xs leading-relaxed text-neutral-500">
                 {isReady
@@ -422,10 +428,14 @@ export function ChatView({
                       ? `File tools are limited to ${activeProject.roots.length} folder${activeProject.roots.length === 1 ? "" : "s"}. Edits and commands always ask for your approval. Approved commands run with your user permissions and are not sandboxed.`
                       : "Create or select a project to give this session scoped access to specific local folders."
                     : "All prompts and responses stay strictly on this machine. Switch presets above for fast translations, direct chat, or deeper reasoning."
-                  : "Install the lightweight local engine and download an open-weight model matched to your GPU or Apple Silicon chip."}
+                  : loadingModel
+                    ? "You can start as soon as the model is in memory."
+                    : canLoadModel
+                      ? "Your installed models are in the list at the top of this page."
+                      : "Install the lightweight local engine and download an open-weight model matched to your GPU or Apple Silicon chip."}
               </p>
 
-              {!isReady && (
+              {!isReady && !canLoadModel && !loadingModel && (
                 <button
                   onClick={onGoToModels}
                   className="mt-5 flex items-center gap-2 rounded-lg bg-neutral-900 px-4 py-2 text-xs font-medium text-white transition hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-neutral-200"
